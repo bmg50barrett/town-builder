@@ -24,16 +24,32 @@
   .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 14px; }
   label.field { position: relative; display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
   select option:disabled { color: var(--muted); }
-  /* a short notice to the right of a dropdown when the economy moved it to a value that fits (shows for three seconds,
-     then fades); on a narrow screen, where nothing is to the right, it sits over the dropdown instead */
-  .notice {
-    position: absolute; left: calc(100% + 16px); bottom: 0; z-index: 20; width: 300px; min-height: var(--tap); display: flex; align-items: center; padding: 6px 12px;
-    font-size: 15px; font-weight: 400; line-height: 1.3; color: var(--ink); background: var(--paper); border: 1px solid var(--wine);
-    opacity: 0; visibility: hidden; transition: opacity 0.6s, visibility 0.6s; pointer-events: none;
+  /* groups of on/off chips (as in Dungeon Drafter): a chip that is on shows a gold diamond; several on = one at random */
+  fieldset.chip-group { margin: 16px 0 0; padding: 0; border: 0; min-width: 0; }
+  .chip-group legend { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 0; margin: 0 0 6px; font-weight: 600; }
+  .chip-group legend .legend-links { display: flex; gap: 10px; }
+  .chip-group legend .link-btn { min-height: 0; position: relative; }
+  .chip-group legend .link-btn::before { content: ''; position: absolute; inset: -12px -6px; }
+  .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .chip { position: relative; display: block; margin: 0; cursor: pointer; }
+  .chip input { position: absolute; opacity: 0; pointer-events: none; }
+  .chip-body {
+    display: flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 6px 10px; font-size: 15px; font-weight: 400;
+    color: var(--muted); background: transparent; border: 1px solid var(--write-in); transition: background 0.12s, color 0.12s, border-color 0.12s; user-select: none;
   }
-  .notice.show { opacity: 1; visibility: visible; }
-  .notice span { display: block; }
-  .notice b { color: var(--heading); font-weight: 600; }
+  .chip-body::before { content: '\25C6'; flex: none; font-size: 9px; line-height: 1; color: var(--write-in); }
+  .chip:hover .chip-body { border-color: var(--wine); }
+  .chip input:checked + .chip-body { color: var(--heading); font-weight: 600; background: var(--tint2); border-color: var(--wine); }
+  .chip input:checked + .chip-body::before { color: var(--gold); }
+  .chip input:focus-visible + .chip-body { outline: 2px solid var(--focus); outline-offset: 2px; }
+  /* nothing on in a group: the group says so, and the Build buttons grey out with a warning mark (as in the other tools) */
+  .need-one { margin: 8px 0 0; font-size: 15px; color: var(--heading); font-weight: 600; }
+  .need-one::before { content: '\25C6'; margin-right: 8px; font-size: 12px; color: var(--gold); }
+  .warn-mark { display: none; width: 18px; height: 18px; margin-right: 8px; vertical-align: -2px; cursor: help; }
+  .blocked .warn-mark { display: inline-block; }
+  button.blocked { opacity: 0.55; cursor: not-allowed; }
+  button.click.blocked:hover { color: var(--on-fill); background: var(--fill); border-color: var(--fill); }
+  button.outline.blocked:hover { background: transparent; }
   select, input[type=text] {
     width: 100%; height: var(--tap); margin: 0; padding: 0 12px; font: inherit; font-weight: 400; color: var(--ink);
     background: var(--field); border: 1px solid var(--write-in);
@@ -109,7 +125,6 @@
   .controls .roll { margin-left: auto; }
 
   @media (max-width: 900px) {
-    .notice { left: 0; right: 0; width: auto; }
     .app { grid-template-columns: minmax(0, 1fr); }
     .settings { border-right: 0; border-bottom: 1px solid var(--tint); }
     .stage { padding: 16px; }
@@ -148,22 +163,29 @@
           <span class="info-box"><select id="style" aria-describedby="styleTip"></select><button type="button" class="info" aria-controls="styleTip" aria-expanded="false" aria-label="About Style">i</button></span></label>
         <label class="field">Theme
           <span class="info-box"><select id="theme" aria-describedby="themeTip"></select><button type="button" class="info" aria-controls="themeTip" aria-expanded="false" aria-label="About Theme">i</button></span></label>
-        <label class="field">Size
-          <span class="info-box"><select id="size" aria-describedby="sizeTip"></select><button type="button" class="info" aria-controls="sizeTip" aria-expanded="false" aria-label="About Size">i</button></span>
-          <span class="notice" id="sizeNotice" role="status"></span></label>
-        <label class="field">Economy
-          <span class="info-box"><select id="economy" aria-describedby="economyTip"></select><button type="button" class="info" aria-controls="economyTip" aria-expanded="false" aria-label="About Economy">i</button></span></label>
-        <label class="field">Location
-          <span class="info-box"><select id="location" aria-describedby="locationTip"></select><button type="button" class="info" aria-controls="locationTip" aria-expanded="false" aria-label="About Location">i</button></span>
-          <span class="notice" id="locationNotice" role="status"></span></label>
       </div>
+      <fieldset class="field chip-group" id="sizeGroup" aria-describedby="sizeTip">
+        <legend><span>Size<button type="button" class="info" aria-controls="sizeTip" aria-expanded="false" aria-label="About Size">i</button></span> <span class="legend-links"><button type="button" class="link-btn" data-all="size">All</button> <button type="button" class="link-btn" data-none="size">None</button></span></legend>
+        <div class="chips" id="sizeChips"></div>
+        <p class="need-one" id="need-size" hidden>At least 1 size must be selected.</p>
+      </fieldset>
+      <fieldset class="field chip-group" id="economyGroup" aria-describedby="economyTip">
+        <legend><span>Economy<button type="button" class="info" aria-controls="economyTip" aria-expanded="false" aria-label="About Economy">i</button></span> <span class="legend-links"><button type="button" class="link-btn" data-all="economy">All</button> <button type="button" class="link-btn" data-none="economy">None</button></span></legend>
+        <div class="chips" id="economyChips"></div>
+        <p class="need-one" id="need-economy" hidden>At least 1 economy must be selected.</p>
+      </fieldset>
+      <fieldset class="field chip-group" id="locationGroup" aria-describedby="locationTip">
+        <legend><span>Location<button type="button" class="info" aria-controls="locationTip" aria-expanded="false" aria-label="About Location">i</button></span> <span class="legend-links"><button type="button" class="link-btn" data-all="location">All</button> <button type="button" class="link-btn" data-none="location">None</button></span></legend>
+        <div class="chips" id="locationChips"></div>
+        <p class="need-one" id="need-location" hidden>At least 1 location must be selected.</p>
+      </fieldset>
     </section>
 
     <section>
       <label class="field" for="seed"><span>Seed<button type="button" class="info" aria-controls="seedTip" aria-expanded="false" aria-label="About Seed">i</button></span></label>
       <div class="seed-row" style="margin-top:6px">
         <input type="text" id="seed" spellcheck="false" autocomplete="off" placeholder="A word, or a town code" aria-describedby="seedTip">
-        <button type="button" class="outline" id="load">Build from seed</button>
+        <button type="button" class="outline" id="load"><svg class="warn-mark" viewBox="0 0 24 24" aria-hidden="true" aria-controls="blockedTip"><path d="M12 2 23 21H1Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 9v5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.5" r="1.3" fill="currentColor"/></svg><span>Build from seed</span></button>
       </div>
       <p class="seed-msg" id="seedMsg" role="status"></p>
     </section>
@@ -174,6 +196,7 @@
     <p class="info-tip" id="sizeTip" role="tooltip"></p>
     <p class="info-tip" id="locationTip" role="tooltip"></p>
     <p class="info-tip" id="economyTip" role="tooltip"></p>
+    <p class="info-tip" id="blockedTip" role="tooltip"></p>
     <p class="info-tip" id="seedTip" role="tooltip">The same seed always builds the same town. Type any word to use it with the settings above, or paste a <b>town code</b> (like T1.hma.low.any.k3x9pq) to rebuild a town exactly, even after the tables grow.</p>
   </aside>
 
@@ -182,7 +205,7 @@
       <div class="sheet">
         <div class="sheet-top">
           <h1>Town Builder</h1>
-          <button type="button" class="click" id="go">Build Town</button>
+          <button type="button" class="click" id="go"><svg class="warn-mark" viewBox="0 0 24 24" aria-hidden="true" aria-controls="blockedTip"><path d="M12 2 23 21H1Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 9v5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.5" r="1.3" fill="currentColor"/></svg><span>Build Town</span></button>
         </div>
         <div class="result" id="result" aria-live="polite">
           <p class="empty-sheet">Pick a style and theme on the left and build. You get the town's size and people, where it sits, who holds it, what it lives on, and every building and trade in it.</p>
@@ -204,90 +227,67 @@ let last = null;
 function fillSelects() {
   $('style').innerHTML = Object.entries(Town.STYLES).map(([k, s]) => `<option value="${k}">${esc(s.label)}</option>`).join('');
   $('theme').innerHTML = Object.entries(Town.THEMES).map(([k, t]) => `<option value="${k}">${esc(t.label)}</option>`).join('');
-  fillSizes(); fillPlaces();
+  fillChips();
 }
-function fillPlaces() { // locations and economies belong to the style
+// Size, Economy and Location are chip groups: every chip starts on; several on means one at random from the seed.
+const GROUPS = { size: 'sizes', economy: 'economies', location: 'locations' };
+const SHORT = { river: 'River', coast: 'Coast', crossroads: 'Crossroads', hills: 'Hills', forest: 'Forest', farmland: 'Farmland' };
+function fillChips() { // the chips belong to the style
   const S = Town.STYLES[$('style').value];
-  for (const [id, table, any] of [['location', S.locations, 'Any location'], ['economy', S.economies, 'Any economy']]) {
-    const keep = $(id).value || 'any';
-    $(id).innerHTML = `<option value="any">${any}</option>` + Object.entries(table).map(([k, x]) => `<option value="${k}">${esc(x.label)}</option>`).join('');
-    $(id).value = table[keep] ? keep : 'any';
+  for (const [g, table] of Object.entries(GROUPS)) {
+    const keep = chips(g);
+    $(g + 'Chips').innerHTML = Object.entries(S[table]).map(([k, x]) =>
+      `<label class="chip"><input type="checkbox" name="${g}" value="${k}"${!keep || keep.includes(k) ? ' checked' : ''}><span class="chip-body">${esc(g === 'location' ? SHORT[k] || x.label : x.label)}</span></label>`).join('');
   }
-  constrain(false);
+  guard();
 }
-// A picked economy greys out the locations and sizes it does not fit. If one of those was picked, it moves to the
-// economy's preferred location (or its smallest size), and a notice beside the dropdown says so for three seconds.
-const noticeTimers = {};
-function notice(id, html) {
-  const el = $(id + 'Notice');
-  el.innerHTML = '<span>' + html + '</span>'; el.classList.add('show');
-  clearTimeout(noticeTimers[id]);
-  noticeTimers[id] = setTimeout(() => el.classList.remove('show'), 3000);
+function chips(g) { // the keys on, or null before the chips exist
+  const all = [...document.querySelectorAll(`input[name="${g}"]`)];
+  return all.length ? all.filter(c => c.checked).map(c => c.value) : null;
 }
-function constrain(tell) {
-  const S = Town.STYLES[$('style').value];
-  const ek = $('economy').value, e = ek === 'any' ? null : S.economies[ek];
-  const order = Object.keys(S.sizes), from = e && e.from ? order.indexOf(e.from) : 0;
-  for (const o of $('location').options) {
-    const off = !!e && o.value !== 'any' && !e.where.includes(o.value);
-    o.disabled = off; o.textContent = S.locations[o.value] ? S.locations[o.value].label + (off ? ` (not with ${e.label})` : '') : o.textContent;
-  }
-  for (const o of $('size').options) {
-    const i = order.indexOf(o.value), off = !!e && i >= 0 && i < from;
-    o.disabled = off; o.textContent = o.textContent.replace(/ \(not with .*\)$/, '') + (off ? ` (not with ${e.label})` : '');
-  }
-  const loc = $('location').value;
-  if (e && loc !== 'any' && !e.where.includes(loc)) {
-    $('location').value = e.prefer;
-    if (tell) notice('location', `<b>${esc(S.locations[loc].label)}</b> is not available with ${esc(e.label)}, so the location is now <b>${esc(S.locations[e.prefer].label)}</b>.`);
-  }
-  const z = $('size').value;
-  if (e && z !== 'any' && order.indexOf(z) < from) {
-    $('size').value = e.from;
-    if (tell) notice('size', `<b>${esc(S.sizes[z].label)}</b> is not available with ${esc(e.label)}, so the size is now <b>${esc(S.sizes[e.from].label)}</b>.`);
-  }
-  tips();
+function setChips(g, val) { // 'any', one key, or keys joined by '-'
+  const on = val === 'any' ? null : String(val).split('-');
+  for (const c of document.querySelectorAll(`input[name="${g}"]`)) c.checked = !on || on.includes(c.value);
 }
-function fillSizes() { // sizes belong to the style
-  const keep = $('size').value || 'any';
-  const sizes = Town.STYLES[$('style').value].sizes;
-  $('size').innerHTML = `<option value="any">Any size</option>` + Object.entries(sizes).map(([k, s]) =>
-    `<option value="${k}">${esc(s.label)} (${fmt(s.pop[0])} to ${fmt(s.pop[1])})</option>`).join('');
-  $('size').value = sizes[keep] ? keep : 'any';
+// a group with nothing on blocks both Build buttons; the warning mark's tip says which groups
+function guard() {
+  const empty = Object.keys(GROUPS).filter(g => !(chips(g) || []).length);
+  for (const g of Object.keys(GROUPS)) $('need-' + g).hidden = !empty.includes(g);
+  for (const id of ['go', 'load']) { $(id).classList.toggle('blocked', empty.length > 0); $(id).setAttribute('aria-disabled', String(empty.length > 0)); }
+  const names = { size: 'sizes', economy: 'economies', location: 'locations' };
+  $('blockedTip').innerHTML = empty.map(g => `No ${names[g]} are selected.`).join('<br>');
+  return !empty.length;
 }
+document.addEventListener('change', e => { if (e.target.matches('.chip input')) { guard(); tips(); } });
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-all], [data-none]');
+  if (!b) return;
+  const g = b.dataset.all || b.dataset.none;
+  for (const c of document.querySelectorAll(`input[name="${g}"]`)) c.checked = !!b.dataset.all;
+  guard(); tips();
+});
 // each dropdown's "i" says what the chosen value means
 function tips() {
   const s = Town.STYLES[$('style').value], t = Town.THEMES[$('theme').value];
   $('styleTip').innerHTML = `<b>${esc(s.label)}</b> (${esc(s.years)}). ${esc(s.text)} The style sets the town sizes, buildings, trades and who rules.`;
   $('themeTip').innerHTML = `<b>${esc(t.label)}.</b> ${esc(t.text)} The theme adds its own places, marked with a gold diamond.`;
-  const z = $('size').value;
-  $('sizeTip').innerHTML = z === 'any'
-    ? 'The seed picks the size, small places more often than big ones, as in the real world.'
-    : `<b>${esc(s.sizes[z].label)}.</b> ${esc(s.sizes[z].text)}`;
-  const l = $('location').value, ek = $('economy').value;
-  $('locationTip').innerHTML = l === 'any'
-    ? 'The seed picks where the town sits, from the places that fit its economy. A river or coast brings mills, bridges, quays and fish.'
-    : `<b>${esc(s.locations[l].label)}.</b> ${esc(s.locations[l].text)}`;
-  if (ek === 'any') $('economyTip').innerHTML = 'The seed picks what the town lives on, from what fits where it sits.';
-  else {
-    const e = s.economies[ek];
-    const where = e.where.map(k => s.locations[k].label.toLowerCase()).join(', ');
-    $('economyTip').innerHTML = `<b>${esc(e.label)}.</b> ${esc(e.text)} Fits: ${esc(where)}${e.from ? `; ${esc(s.sizes[e.from].label.toLowerCase())} and bigger` : ''}. Places that do not fit are greyed out.`;
-  }
+  $('sizeTip').innerHTML = 'Turn on the sizes the place may be. With several on, the seed picks one, small places more often than big ones, as in the real world. ' +
+    Object.values(s.sizes).map(z => `<b>${esc(z.label)}:</b> ${fmt(z.pop[0])} to ${fmt(z.pop[1])} people.`).join(' ');
+  $('economyTip').innerHTML = 'What the place may live on. With several on, the seed picks one that fits where it sits. ' +
+    'If none of the ones on fits any location that is on, the place is a <b>unique</b> one, such as a fishing village high in the mountains.';
+  $('locationTip').innerHTML = 'Where the place may sit. With several on, the seed picks one, preferring places that fit the economies that are on. ' +
+    'A river or coast brings mills, bridges, quays and fish.';
 }
-$('style').addEventListener('change', () => { fillSizes(); fillPlaces(); });
-$('economy').addEventListener('change', () => constrain(true));
-$('location').addEventListener('change', tips);
+$('style').addEventListener('change', () => { fillChips(); tips(); });
 $('theme').addEventListener('change', tips);
-$('size').addEventListener('change', tips);
 
 function readParams(seed) {
-  return { style: $('style').value, theme: $('theme').value, size: $('size').value, location: $('location').value, economy: $('economy').value, seed };
+  return { style: $('style').value, theme: $('theme').value, size: chips('size'), location: chips('location'), economy: chips('economy'), seed };
 }
 function applyParams(p) {
-  $('style').value = p.style; fillSizes(); fillPlaces();
-  $('theme').value = p.theme; $('size').value = p.size; $('location').value = p.location; $('economy').value = p.economy;
-  constrain(false);
+  $('style').value = p.style; fillChips();
+  $('theme').value = p.theme; setChips('size', p.size); setChips('location', p.location); setChips('economy', p.economy);
+  guard(); tips();
 }
 
 // ---------- links and seeds ----------
@@ -361,9 +361,9 @@ function render() {
 }
 
 fillSelects(); tips();
-$('go').onclick = buildNew;
-$('load').onclick = buildFromSeed;
-$('seed').addEventListener('keydown', e => { if (e.key === 'Enter') buildFromSeed(); });
+$('go').onclick = () => { if (guard()) buildNew(); };
+$('load').onclick = () => { if (guard() || Town.parseCode($('seed').value.trim())) buildFromSeed(); };
+$('seed').addEventListener('keydown', e => { if (e.key === 'Enter') $('load').click(); });
 loadFromHash();
 window.addEventListener('hashchange', loadFromHash);
 window.addEventListener('popstate', loadFromHash);

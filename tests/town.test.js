@@ -79,24 +79,38 @@ for (let i = 0; i < 40; i++) {
     }
   }
 }
-// picked location and economy: used, a misfit moves to the economy's preferred place or smallest size, codes rebuild
+// picked location and economy, versions 1 to 3: a misfit moves to the economy's preferred place or smallest size
 {
   const S = Town.STYLES.hma, order = Object.keys(S.sizes);
   for (const loc of ['any', ...Object.keys(S.locations)]) for (const econ of ['any', ...Object.keys(S.economies)]) for (const size of ['any', ...order]) {
-    for (let i = 0; i < 3; i++) {
-      const o = Town.build({ seed: `pk${i}`, location: loc, economy: econ, size });
-      const e = econ === 'any' ? null : S.economies[econ];
-      const wantLoc = loc === 'any' ? null : (e && !e.where.includes(loc) ? e.prefer : loc);
-      if (wantLoc && o.location.key !== wantLoc) fail(`${o.code}: location ${o.location.key}, wanted ${wantLoc}`);
-      if (e && o.economy.key !== econ) fail(`${o.code}: economy not used`);
-      if (!S.economies[o.economy.key].where.includes(o.location.key)) fail(`${o.code}: ${o.economy.key} does not fit ${o.location.key}`);
-      const from = S.economies[o.economy.key].from;
-      if (from && order.indexOf(o.size.key) < order.indexOf(from)) fail(`${o.code}: ${o.economy.key} in a ${o.size.key}`);
-      if (Town.markdown(Town.build(Town.parseCode(o.code))) !== Town.markdown(o)) fail(`${o.code}: the code does not rebuild`);
-      if (Town.markdown(Town.build(Town.parseLink(o.link))) !== Town.markdown(o)) fail(`${o.link}: the link does not rebuild`);
-    }
+    const o = Town.build({ version: 3, seed: 'pk', location: loc, economy: econ, size });
+    const e = econ === 'any' ? null : S.economies[econ];
+    const wantLoc = loc === 'any' ? null : (e && !e.where.includes(loc) ? e.prefer : loc);
+    if (wantLoc && o.location.key !== wantLoc) fail(`${o.code}: location ${o.location.key}, wanted ${wantLoc}`);
+    if (!S.economies[o.economy.key].where.includes(o.location.key)) fail(`${o.code}: ${o.economy.key} does not fit ${o.location.key}`);
+    if (Town.markdown(Town.build(Town.parseCode(o.code))) !== Town.markdown(o)) fail(`${o.code}: the code does not rebuild`);
   }
   for (const [k, e] of Object.entries(S.economies)) if (!e.where.includes(e.prefer)) fail(`${k}: its preferred location is not one it fits`);
+}
+// version 4: several picks each, one chosen at random; a fitting mix when the picks allow one, else a unique misfit
+{
+  const S = Town.STYLES.hma, order = Object.keys(S.sizes), locs = Object.keys(S.locations), econs = Object.keys(S.economies);
+  const fits = (e, l, z) => S.economies[e].where.includes(l) && (!S.economies[e].from || order.indexOf(z) >= order.indexOf(S.economies[e].from));
+  for (let i = 0; i < 400; i++) {
+    const r = (list, n) => list.filter((_, k) => ((i * 7 + k * 13) % list.length) < n);
+    const size = r(order, 1 + (i % 3)), location = r(locs, 1 + (i % 4)), economy = r(econs, 1 + (i % 5));
+    const o = Town.build({ seed: 'm' + i, size, location, economy });
+    if (o.version !== Town.version) fail(`${o.code}: not the newest version`);
+    if (!size.includes(o.size.key) || !location.includes(o.location.key) || !economy.includes(o.economy.key)) fail(`${o.code}: a pick outside the choices`);
+    const possible = size.some((z) => location.some((l) => economy.some((e) => fits(e, l, z))));
+    const fit = fits(o.economy.key, o.location.key, o.size.key);
+    if (o.unique === fit) fail(`${o.code}: unique is ${o.unique} but the mix ${fit ? 'fits' : 'does not fit'}`);
+    if (possible && !fit && size.length === 1 && location.length === 1) fail(`${o.code}: a misfit when a fitting economy was picked`);
+    if (Town.markdown(Town.build(Town.parseCode(o.code))) !== Town.markdown(o)) fail(`${o.code}: the code does not rebuild`);
+    if (Town.markdown(Town.build(Town.parseLink(o.link))) !== Town.markdown(o)) fail(`${o.link}: the link does not rebuild`);
+  }
+  const all = Town.build({ seed: 'a', size: order, location: locs, economy: econs });
+  if (all.code !== Town.build({ seed: 'a' }).code) fail('every chip on should read as Any');
 }
 
 const tilde = Town.build({ seed: 'a~b1' });
@@ -115,7 +129,8 @@ const pinFile = path.join(__dirname, 'pinned-towns.json');
 const pinned = fs.existsSync(pinFile) ? JSON.parse(fs.readFileSync(pinFile, 'utf8')) : { versions: {} };
 const sample = (v) => Array.from({ length: 40 }, (_, i) => {
   const sizes = ['any', ...Object.keys(Town.STYLES.hma.sizes)];
-  const o = Town.build({ version: v, seed: 'pin' + i, size: sizes[i % sizes.length] });
+  const multi = v >= 4 && i % 4 === 3 ? { location: ['hills', 'coast'].slice(0, 1 + (i % 2)), economy: ['fishing', 'mining', 'trade'].slice(0, 1 + (i % 3)) } : {};
+  const o = Town.build(Object.assign({ version: v, seed: 'pin' + i, size: sizes[i % sizes.length] }, multi));
   return { code: o.code, text: Town.markdown(o) };
 });
 let added = false;

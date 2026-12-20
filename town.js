@@ -21,12 +21,14 @@
 (function (root) {
 'use strict';
 
-const VERSION = 3; // the newest generator version
+const VERSION = 4; // the newest generator version
 // Version history (each one keeps building its old towns exactly):
 // 1 (2026-12-20): first release.
 // 2 (2026-12-20): varied details for Where, Lives on, Held by and Magic (DETAILS tables, MAGIC lists).
 // 3 (2026-12-20): 30 Where lines per location, geography only, naming the place by its size (HMA_WHERE_V3);
 //   the People rows add up to the population exactly, and the notes drop "about".
+// 4 (2026-12-20): Size, Location and Economy take several picks ('village-smalltown'), one chosen at random; a
+//   location or economy that does not fit is allowed (o.unique) instead of being moved.
 
 // ---------- seeded randomness ----------
 function hashStr(str) { // string -> 32-bit seed (xmur3)
@@ -644,11 +646,21 @@ function toParams(opts = {}) {
   const style = STYLES[opts.style] ? opts.style : 'hma';
   const theme = THEMES[opts.theme] ? opts.theme : 'low';
   const S = STYLES[style];
-  let size = S.sizes[opts.size] ? opts.size : 'any';
-  let location = S.locations[opts.location] ? opts.location : 'any';
-  const economy = S.economies[opts.economy] ? opts.economy : 'any';
-  // a picked economy wins: a location or size it does not fit moves to one it does
-  if (economy !== 'any') {
+  // a choice is 'any' or one or more keys joined by '-' in table order ('village-smalltown'); all of them is 'any'
+  const choice = (val, table) => {
+    if (!val || val === 'any') return 'any';
+    const list = Array.isArray(val) ? val : String(val).split('-');
+    const keys = Object.keys(table).filter((k) => list.includes(k));
+    return !keys.length || keys.length === Object.keys(table).length ? 'any' : keys.join('-');
+  };
+  let size = choice(opts.size, S.sizes);
+  let location = choice(opts.location, S.locations);
+  const economy = choice(opts.economy, S.economies);
+  // several picks in one choice came with version 4
+  if (v < 4 && [size, location, economy].some((x) => x.includes('-'))) return toParams(Object.assign({}, opts, { version: 4 }));
+  // versions 1 to 3: a picked economy wins, and a location or size it does not fit moves to one it does.
+  // Version 4 on lets any mix through (see build).
+  if (v < 4 && economy !== 'any') {
     const e = S.economies[economy];
     if (location !== 'any' && !e.where.includes(location)) location = e.prefer;
     const order = Object.keys(S.sizes);
@@ -766,10 +778,21 @@ function build(opts = {}) {
   const style = STYLES[p.style];
   const theme = THEMES[p.theme];
   const sizeOrder = Object.keys(style.sizes);
-  const pickedEconomy = p.economy !== 'any' ? style.economies[p.economy] : null;
+  const v4 = p.v >= 4;
+  const among = (val, keys) => (val === 'any' ? keys : keys.filter((k) => val.split('-').includes(k)));
+  const econPicks = among(p.economy, Object.keys(style.economies));
+  const econFits = (k, loc, si) => { const e = style.economies[k]; return (!loc || e.where.includes(loc)) && (!e.from || si >= sizeOrder.indexOf(e.from)); };
+  const pickedEconomy = !v4 && p.economy !== 'any' ? style.economies[p.economy] : null;
   const fromSize = pickedEconomy && pickedEconomy.from ? sizeOrder.indexOf(pickedEconomy.from) : 0;
-  const sizeKey = p.size !== 'any' ? p.size
-    : weighted(stream(p.seed, 'size'), sizeOrder.filter((k, i) => i >= fromSize).map((k) => [k, style.sizes[k].weight]));
+  let sizeKey;
+  if (v4) { // version 4: a random size among those picked, preferring ones some picked economy fits
+    const picked = among(p.size, sizeOrder);
+    const fit = picked.filter((k) => econPicks.some((e) => econFits(e, null, sizeOrder.indexOf(k))));
+    sizeKey = weighted(stream(p.seed, 'size'), (fit.length ? fit : picked).map((k) => [k, style.sizes[k].weight]));
+  } else {
+    sizeKey = p.size !== 'any' ? p.size
+      : weighted(stream(p.seed, 'size'), sizeOrder.filter((k, i) => i >= fromSize).map((k) => [k, style.sizes[k].weight]));
+  }
   const size = style.sizes[sizeKey];
   const sizeIndex = sizeOrder.indexOf(sizeKey);
   const big = sizeIndex >= 2;
@@ -783,12 +806,20 @@ function build(opts = {}) {
   const part = (key, name) => (p.rerolls[name] ? key + '~' + p.rerolls[name] : key);
   const lr = stream(p.seed, part('location', 'where'));
   const lw = style.locationWeights[big ? 'big' : 'small'];
-  const fits = Object.keys(lw).filter((k) => !pickedEconomy || pickedEconomy.where.includes(k)).map((k) => [k, lw[k]]);
-  const rolledLocation = weighted(lr, fits); // drawn even when the page picks one, so the rest of the dice stay in step
-  const locationKey = p.location !== 'any' ? p.location : rolledLocation;
+  let fits, locationKey;
+  if (v4) { // version 4: a random location among those picked, preferring ones some picked economy fits
+    const picked = among(p.location, Object.keys(lw));
+    const fit = picked.filter((k) => econPicks.some((e) => econFits(e, k, sizeIndex)));
+    fits = (fit.length ? fit : picked).map((k) => [k, lw[k]]);
+    locationKey = weighted(lr, fits);
+  } else {
+    fits = Object.keys(lw).filter((k) => !pickedEconomy || pickedEconomy.where.includes(k)).map((k) => [k, lw[k]]);
+    const rolledLocation = weighted(lr, fits); // drawn even when the page picks one, so the rest of the dice stay in step
+    locationKey = p.location !== 'any' ? p.location : rolledLocation;
+  }
   const location = style.locations[locationKey];
   // the name keeps the ending of the place it was first given, so rerolling where it sits does not rename it
-  const nameLocationKey = p.rerolls.where && p.location === 'any' ? weighted(stream(p.seed, 'location'), fits) : locationKey;
+  const nameLocationKey = p.rerolls.where && (v4 ? fits.length > 1 : p.location === 'any') ? weighted(stream(p.seed, 'location'), fits) : locationKey;
   const tags = new Set(location.tags);
   // version 2 on: a varied detail for where it sits (from its own stream, so the dice above stay as they were)
   const detail = (key, list) => {
@@ -811,8 +842,15 @@ function build(opts = {}) {
     const e = style.economies[k];
     return e.where.includes(locationKey) && (!e.from || sizeIndex >= sizeOrder.indexOf(e.from));
   });
-  const rolledEconomy = pick(er, economies);
-  const economyKey = p.economy !== 'any' ? p.economy : rolledEconomy;
+  let economyKey, unique = false;
+  if (v4) { // version 4: a random economy among those picked that fits; if none fits, the misfit stands (a unique place)
+    const fit = econPicks.filter((k) => econFits(k, locationKey, sizeIndex));
+    unique = !fit.length;
+    economyKey = pick(er, fit.length ? fit : econPicks);
+  } else {
+    const rolledEconomy = pick(er, economies);
+    economyKey = p.economy !== 'any' ? p.economy : rolledEconomy;
+  }
   const economy = style.economies[economyKey];
   for (const t of economy.tags) tags.add(t);
 
@@ -856,7 +894,7 @@ function build(opts = {}) {
     version: p.v, seed: p.seed, p, style: p.style, styleLabel: style.label, theme: p.theme, themeLabel: theme.label,
     name, size: { key: sizeKey, label: size.label, text: size.text }, population, households,
     location: { key: locationKey, label: whereDetail.label, text: whereDetail.text },
-    economy: { key: economyKey, label: economy.label, text: economyText },
+    economy: { key: economyKey, label: economy.label, text: economyText }, unique,
     lordship: { key: lordshipKey, label: lordship.label, text: lordshipText },
     magic,
     people: people(ctx),
@@ -879,7 +917,7 @@ function code(p) {
   return `T${p.v}.${p.style}.${p.theme}.${p.size}${where}.${p.seed}` + (r || p.seed.includes('~') ? '~' + r : '');
 }
 function parseCode(text) {
-  const m = /^T(\d+)\.([a-z]+)\.([a-z]+)\.([a-z]+)(?:\+([a-z]+)\+([a-z]+))?\.(.+)$/.exec(String(text || '').trim());
+  const m = /^T(\d+)\.([a-z]+)\.([a-z]+)\.([a-z-]+)(?:\+([a-z-]+)\+([a-z-]+))?\.(.+)$/.exec(String(text || '').trim());
   if (!m) return null;
   const v = parseInt(m[1], 10);
   if (v < 1 || v > VERSION) return { tooNew: true, version: v };
