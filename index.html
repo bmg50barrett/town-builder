@@ -255,7 +255,7 @@ function render() {
     <p><span><b>Held by</b> ${esc(o.lordship.label)}. ${esc(o.lordship.text)}</span>${rerollLink('lordship', 'who holds it')}</p>
     <p><span><b>Magic</b> ${esc(o.magic)}</span></p></div>`;
 
-  h += `<h3>People <span class="sub">about ${fmt(o.population)}</span>${rerollLink('people', 'who lives here')}</h3><ul class="list">`;
+  h += `<h3>People <span class="sub">${fmt(o.people.reduce((t, x) => t + x.count, 0))} in all</span>${rerollLink('people', 'who lives here')}</h3><ul class="list">`;
   for (const x of o.people) h += `<li><span class="num">${fmt(x.count)}</span><span>${esc(x.label)}</span></li>`;
   h += `</ul>`;
 
