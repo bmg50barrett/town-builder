@@ -6,7 +6,7 @@ The page is in the house style of Duckweed's D&D Tools, shared with [Dungeon Dra
 
 ## What it makes
 
-Pick a **Style** and a **Theme** (and, if you like, a size, a location and an economy; each defaults to Any), then build. A picked economy greys out the locations and sizes it does not fit (Fishing needs a coast or river; Cloth and Trade need a small town or bigger). If the location or size you had picked no longer fits, it moves to the economy's preferred one, and a notice over the dropdown says so for a second and a half. Each town has:
+Pick a **Style** and a **Theme** (and, if you like, a size, a location and an economy; each defaults to Any), then build. A picked economy greys out the locations and sizes it does not fit (Fishing needs a coast or river; Cloth and Trade need a small town or bigger). If the location or size you had picked no longer fits, it moves to the economy's preferred one, and a notice beside the dropdown says so for three seconds. Each town has:
 
 - **A name, size and population**, with households.
 - **Where it sits** (river, coast, crossroads, hills, forest edge, open farmland), **what it lives on** (grain, wool, fishing, timber, mining, salt, cloth, trade) and **who holds it** (a knight, an absent baron, an abbey, the crown, a chartered borough, a bishop...). These feed the building rules: a river town gets water mills and a bridge, a wool town gets sheepcotes, weavers and fulling mills, an abbey's town gets its priory.
