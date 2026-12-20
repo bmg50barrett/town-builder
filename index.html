@@ -124,7 +124,6 @@
   .names { font-family: var(--font-fell); font-style: italic; color: var(--ink); }
   .note { color: var(--muted); }
   li.none { display: block; font-family: var(--font-fell); font-style: italic; color: var(--muted); background: transparent !important; }
-  li.uncanny .name::after { content: ' \25C6'; font-size: 12px; color: var(--gold); vertical-align: 2px; }
   .gaps { margin-top: 14px; padding: 10px 14px; font-size: 16px; background: var(--tint2); border-top: var(--stroke-section) solid var(--gold); border-bottom: var(--stroke-section) solid var(--gold); }
   .roll { color: var(--muted); font-size: 15px; }
   .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: auto; padding-top: 16px; border-top: var(--stroke-section) solid var(--gold); }
@@ -276,7 +275,7 @@ document.addEventListener('click', e => {
 function tips() {
   const s = Town.STYLES[$('style').value], t = Town.THEMES[$('theme').value];
   $('styleTip').innerHTML = `<b>${esc(s.label)}</b> (${esc(s.years)}). ${esc(s.text)} The style sets the town sizes, buildings, trades and who rules.`;
-  $('themeTip').innerHTML = `<b>${esc(t.label)}.</b> ${esc(t.text)} The theme adds its own places, marked with a gold diamond.`;
+  $('themeTip').innerHTML = `<b>${esc(t.label)}.</b> ${esc(t.text)} The theme adds its own places, listed under Touches of the uncanny.`;
   $('sizeTip').innerHTML = 'Turn on the sizes the place may be. With several on, the seed picks one, small places more often than big ones, as in the real world. ' +
     Object.values(s.sizes).map(z => `<b>${esc(z.label)}:</b> ${fmt(z.pop[0])} to ${fmt(z.pop[1])} people.`).join(' ');
   $('economyTip').innerHTML = 'What the place may live on. With several on, the seed picks one that fits where it sits. ' +

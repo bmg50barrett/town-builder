@@ -13,7 +13,7 @@ Pick a **Style** and a **Theme**, and turn chips on or off for **Size**, **Econo
 - **Varied details:** each of those lines, and the **Magic** line, is picked from several versions (On the bank of a river, In a river bend, On both banks of a river...), and some bring something with them: a town on both banks always has a bridge, a river mouth counts as a river too.
 - **People:** who lives there, by rank and work.
 - **Every building and trade**, grouped: church, lord and law, the land, food and drink, crafts, trade and travel, homes. Small places get the archetypal set (church, manor, mill, smithy, alehouse, open fields, cottages); towns add trades by "support value" (one baker for every 800 or so people, one shoemaker per 150, and so on). Churches, inns, taverns and alehouses get names.
-- **The theme's touches**, listed on their own and marked with a gold diamond.
+- **The theme's touches**, listed in their own group.
 
 **Reroll** beside the name, each line of the summary and each group rolls just that part again; the rest of the town stays. Parts that hang on it follow: a new place to sit can bring a bridge or a harbor (and a new trade), a new lord can bring or take away the manor house and its dovecote, a new set of churches can change the relic. The name never changes unless you reroll it.
 
