@@ -1,6 +1,6 @@
 # Town Builder
 
-A one-page random settlement builder for D&D. Open `index.html` in a browser. The tables and build rules are in `town.js`, which the page loads; keep the two files side by side.
+A one-page random settlement builder for D&D. Live at https://town.duckweed.dev/, or open `index.html` in a browser. The tables and build rules are in `town.js`, which the page loads; keep the two files side by side.
 
 The page is in the house style of Duckweed's D&D Tools, shared with [Dungeon Drafter](https://github.com/bmg50barrett/Dungeon-Maker), the [Encounter Roller](https://github.com/bmg50barrett/duckweeds-encounter-roller), the [Loot Generator](https://github.com/bmg50barrett/Loot-Generator) and the [Puzzle Maker](https://github.com/bmg50barrett/puzzle-generator). `aeldara.css`, `aeldara.js` and `fonts/` are copies of Dungeon-Maker's originals; change them there and copy them here.
 
