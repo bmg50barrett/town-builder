@@ -1,0 +1,82 @@
+// The town rules, and the promise that a shared town never changes.
+//   node tests/town.test.js          check everything
+//   node tests/town.test.js --pin    add pinned towns for a new VERSION (never rewrites an older version's towns)
+const fs = require('fs');
+const path = require('path');
+const Town = require('../town.js');
+let failures = 0;
+const fail = (msg) => { failures++; if (failures < 30) console.log('  FAIL ' + msg); };
+
+// the tables
+for (const [sk, style] of Object.entries(Town.STYLES)) {
+  const sizes = Object.keys(style.sizes).length;
+  for (const [tk, theme] of Object.entries(Town.THEMES)) {
+    const all = [...style.buildings, ...theme.buildings];
+    const ids = all.map((b) => b.id);
+    if (new Set(ids).size !== ids.length) fail(`${sk}+${tk}: building ids repeat`);
+    for (const b of all) {
+      if (!Town.GROUPS[b.group]) fail(`${b.id}: unknown group ${b.group}`);
+      if (b.at && b.at.length !== sizes) fail(`${b.id}: at needs one value per size (${sizes})`);
+      if (!b.at && !b.sv) fail(`${b.id}: has neither at nor sv, so it never appears`);
+      if ((b.since || 1) > Town.version) fail(`${b.id}: since ${b.since} is newer than VERSION ${Town.version}`);
+      for (const id of [...(b.with || []), ...(b.unless ? [b.unless] : [])]) {
+        const at = ids.indexOf(id);
+        if (at < 0) fail(`${b.id}: depends on unknown ${id}`);
+        else if (at > ids.indexOf(b.id)) fail(`${b.id}: depends on ${id}, which is built after it`);
+      }
+    }
+  }
+}
+
+// the builds
+let n = 0;
+for (const style of Object.keys(Town.STYLES)) for (const theme of Object.keys(Town.THEMES)) {
+  for (const size of ['any', ...Object.keys(Town.STYLES[style].sizes)]) for (let i = 0; i < 60; i++) {
+    const o = Town.build({ style, theme, size, seed: `t${i}` }); n++;
+    const text = Town.markdown(o, 'https://x/');
+    const id = o.code;
+    if (size !== 'any' && o.size.key !== size) fail(`${id}: picked size not used`);
+    if (/[{}]/.test(text)) fail(`${id}: a slot was left unfilled`);
+    if (/\u2014|\u2013/.test(text)) fail(`${id}: em or en dash (house rule)`);
+    if (/undefined|NaN/.test(text)) fail(`${id}: undefined or NaN in the text`);
+    const [lo, hi] = Town.STYLES[style].sizes[o.size.key].pop;
+    if (o.population < lo || o.population > hi) fail(`${id}: population ${o.population} outside ${lo} to ${hi}`);
+    const homes = o.groups.find((g) => g.key === 'homes');
+    if (!homes) fail(`${id}: no homes`);
+    for (const g of o.groups) for (const it of g.items) if (!(it.count > 0)) fail(`${id}: ${it.id} has count ${it.count}`);
+    if (o.size.key !== 'hamlet' && !o.groups.some((g) => g.items.some((it) => /church|chapel|cathedral/i.test(it.name)))) fail(`${id}: a ${o.size.key} with no church`);
+    if (['smalltown', 'largetown', 'city'].includes(o.size.key) && !o.groups.some((g) => g.items.some((it) => it.id === 'market'))) fail(`${id}: a town with no market`);
+    // the same code builds the same town, by code and by link
+    if (Town.markdown(Town.build(Town.parseCode(o.code))) !== Town.markdown(o)) fail(`${id}: the code does not rebuild the town`);
+    if (Town.markdown(Town.build(Town.parseLink(o.link))) !== Town.markdown(o)) fail(`${id}: the link does not rebuild the town`);
+  }
+}
+// codes: seeds with dots and spaces survive, unknown parts fall back, plain seeds build with the newest version
+const odd = Town.build({ seed: 'old mill.road 7' });
+if (Town.parseCode(odd.code).seed !== 'old mill.road 7') fail('a seed with a dot or space did not survive the code');
+if (Town.markdown(Town.build(Town.parseLink(odd.link))) !== Town.markdown(odd)) fail('a seed with a dot or space did not survive the link');
+if (!Town.build({ seed: 'Riverford' }).code.startsWith(`T${Town.version}.`)) fail('a plain seed should build with the newest version');
+if (!Town.parseCode(`T${Town.version + 1}.hma.low.any.abc`).tooNew) fail('a code from a newer version should say so');
+if (Town.parseCode('just a word')) fail('a plain word is not a code');
+
+// pinned towns: every version's towns must build the same forever
+const pinFile = path.join(__dirname, 'pinned-towns.json');
+const pinned = fs.existsSync(pinFile) ? JSON.parse(fs.readFileSync(pinFile, 'utf8')) : { versions: {} };
+const sample = (v) => Array.from({ length: 40 }, (_, i) => {
+  const sizes = ['any', ...Object.keys(Town.STYLES.hma.sizes)];
+  const o = Town.build({ version: v, seed: 'pin' + i, size: sizes[i % sizes.length] });
+  return { code: o.code, text: Town.markdown(o) };
+});
+let added = false;
+for (let v = 1; v <= Town.version; v++) {
+  if (!pinned.versions[v]) {
+    if (process.argv.includes('--pin')) { pinned.versions[v] = sample(v); added = true; console.log(`  (pinned version ${v})`); }
+    else fail(`no pinned towns for version ${v}: run node tests/town.test.js --pin`);
+    continue;
+  }
+  for (const t of pinned.versions[v]) if (Town.markdown(Town.build(Town.parseCode(t.code))) !== t.text) fail(`pinned ${t.code} changed: put the change behind a new VERSION`);
+}
+if (added) fs.writeFileSync(pinFile, JSON.stringify(pinned, null, 1) + '\n');
+
+console.log(failures ? `${failures} FAILURE(S)` : `towns: all checks passed (${n} builds)`);
+process.exit(failures ? 1 : 0);

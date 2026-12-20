@@ -1,0 +1,561 @@
+/*
+ * Town Builder engine: the settlement tables and the build rules, with no page.
+ * Browser: <script src="town.js"></script>, then window.Town. Node: const Town = require("./town.js").
+ * index.html uses this file, so a build here and a build on the page with the same code are the same town.
+ *
+ * Two choices shape a town:
+ * - Style: the time and place. It sets the sizes a settlement can be, where it sits, who holds it, what it lives on,
+ *   and the buildings and trades it can have. For now: High Middle Ages (c. 1000 to 1300).
+ * - Theme: how much of the fantastic there is. It adds its own places and sets the tone. For now: Low Fantasy.
+ *
+ * Seeds and versions (so a shared town never changes):
+ * - Every town has a code like T1.hma.low.any.k3x9pq: generator version, style, theme, size, seed. The page link
+ *   carries the same parts. Typing a plain word as the seed builds with the newest version.
+ * - The generator keeps every old version working. When a table or rule changes, raise VERSION and put the change
+ *   behind it: give new table entries `since: N`, retire old ones with `until: N`, and branch rules on ctx.v. Never
+ *   edit or reorder what an older version reads. tests/pinned-towns.json holds towns from every version, and the
+ *   tests fail if any of them changes.
+ * - Each decision draws from its own named stream (seed + ':' + key), so one table growing does not shift the dice
+ *   for every other part of the town.
+ */
+(function (root) {
+'use strict';
+
+const VERSION = 1; // the newest generator version
+
+// ---------- seeded randomness ----------
+function hashStr(str) { // string -> 32-bit seed (xmur3)
+  let h = 1779033703 ^ str.length;
+  for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; }
+  h = Math.imul(h ^ h >>> 16, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909);
+  return (h ^= h >>> 16) >>> 0;
+}
+function mulberry32(a) {
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+const stream = (seed, key) => mulberry32(hashStr(seed + ':' + key));
+const newSeed = () => Array.from({ length: 6 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join('');
+const pick = (rnd, list) => list[Math.floor(rnd() * list.length)];
+const between = (rnd, lo, hi) => lo + Math.floor(rnd() * (hi - lo + 1));
+function weighted(rnd, entries) { // [[value, weight], ...]
+  const total = entries.reduce((t, e) => t + e[1], 0);
+  let x = rnd() * total;
+  for (const [v, w] of entries) { if ((x -= w) < 0) return v; }
+  return entries[entries.length - 1][0];
+}
+function shuffle(rnd, list) {
+  const a = list.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+const inVersion = (e, v) => (e.since || 1) <= v && !(e.until && v >= e.until);
+
+// ---------- the groups a town's places are listed under ----------
+const GROUPS = {
+  religion: 'Church and religion',
+  lord: 'Lord, law and defense',
+  land: 'Farming and the land',
+  food: 'Food and drink',
+  craft: 'Crafts and workshops',
+  trade: 'Trade, travel and services',
+  homes: 'Homes',
+  uncanny: 'Touches of the uncanny'
+};
+
+// ================================================================================================================
+// Style: High Middle Ages
+// ================================================================================================================
+// Sizes, smallest first. A building's `at` lists one value per size in this order (see `count` below).
+const HMA_SIZES = {
+  hamlet: { label: 'Hamlet', pop: [20, 100], weight: 20, text: 'A cluster of farms with no church of its own.' },
+  village: { label: 'Village', pop: [100, 600], weight: 35, text: 'A farming village round its church and the lord\'s manor.' },
+  smalltown: { label: 'Small town', pop: [600, 2000], weight: 25, text: 'A market town with a charter, a weekly market and its own trades.' },
+  largetown: { label: 'Large town', pop: [2000, 8000], weight: 13, text: 'A busy borough with guilds, several parishes and trade from afar.' },
+  city: { label: 'City', pop: [8000, 25000], weight: 7, text: 'One of the great towns of the realm: walls, a castle, many churches and every trade.' }
+};
+
+// Where the settlement sits. tags feed the building rules (needs / not).
+const HMA_LOCATIONS = {
+  river: { label: 'On a river', tags: ['river', 'water'], text: 'It grew up where a river can be crossed.' },
+  coast: { label: 'On the coast', tags: ['coast', 'water'], text: 'It sits on a sheltered bay or estuary.' },
+  crossroads: { label: 'At a crossroads', tags: ['road'], text: 'Two old roads meet here.' },
+  hills: { label: 'In hill country', tags: ['hills'], text: 'It sits in a valley among hills and moorland.' },
+  forest: { label: 'At the forest edge', tags: ['forest'], text: 'Its fields were cut from the edge of a great forest.' },
+  farmland: { label: 'In open farmland', tags: ['plain'], text: 'It lies in rolling, well-tilled country.' }
+};
+const HMA_LOCATION_WEIGHTS = { // small places can be anywhere; big ones grew on rivers, coasts and roads
+  small: { river: 30, farmland: 22, crossroads: 14, forest: 13, hills: 12, coast: 9 },
+  big: { river: 40, coast: 25, crossroads: 20, hills: 8, forest: 4, farmland: 3 }
+};
+
+// What it lives on. `where` lists the locations it fits; `from` is the smallest size it fits.
+const HMA_ECONOMIES = {
+  grain: { label: 'Grain', tags: ['grain'], where: ['river', 'farmland', 'crossroads', 'hills', 'forest', 'coast'], text: 'Wheat, barley and oats from the open fields.' },
+  wool: { label: 'Wool', tags: ['wool'], where: ['farmland', 'hills', 'crossroads'], text: 'Great flocks of sheep; the wool goes to the cloth towns.' },
+  fishing: { label: 'Fishing', tags: ['fishing'], where: ['coast', 'river'], text: 'Its boats bring in fish, salted and smoked for the markets inland.' },
+  timber: { label: 'Timber and charcoal', tags: ['timber'], where: ['forest'], text: 'Wood, charcoal, bark for the tanners, and pigs fattened on acorns.' },
+  mining: { label: 'Mining', tags: ['mining'], where: ['hills'], text: 'Mines in the hills, worked under the lord\'s license.' },
+  salt: { label: 'Salt', tags: ['salt'], where: ['coast'], text: 'Salt boiled from seawater in pans along the shore.' },
+  cloth: { label: 'Cloth', tags: ['cloth', 'wool'], where: ['river', 'farmland', 'crossroads', 'hills'], from: 'smalltown', text: 'Weaving, fulling and dyeing; its cloth sells far away.' },
+  trade: { label: 'Trade', tags: ['trade'], where: ['river', 'coast', 'crossroads'], from: 'smalltown', text: 'Merchants, carters and boats: goods pass through and pay toll.' }
+};
+
+// Who holds it. `sizes` lists where it can come up; `force` makes buildings certain.
+const HMA_LORDSHIPS = {
+  knight: { label: 'A knight\'s manor', sizes: ['hamlet', 'village'], weight: 50, force: ['manor_house'],
+    text: '{lord} holds it as one manor of his fee and lives in the manor house.' },
+  baron: { label: 'An absent lord', sizes: ['hamlet', 'village', 'smalltown'], weight: 20,
+    text: 'It is one of many manors of a baron who lives elsewhere; his steward and the reeve run it.' },
+  abbey: { label: 'An abbey', sizes: ['hamlet', 'village', 'smalltown', 'largetown'], weight: 15, force: ['priory'], forceFrom: 'smalltown',
+    text: 'It belongs to the abbey of {saint}, whose bailiff collects the rents and tithes.' },
+  crown: { label: 'Royal land', sizes: ['hamlet', 'village', 'smalltown', 'largetown', 'city'], weight: 12,
+    text: 'It is the king\'s own land, run by a royal bailiff.' },
+  borough: { label: 'A lord\'s borough', sizes: ['smalltown', 'largetown'], weight: 40,
+    text: '{lord} granted its burgesses a charter: they hold their plots for a money rent and run their own market.' },
+  royal_borough: { label: 'A royal borough', sizes: ['smalltown', 'largetown', 'city'], weight: 30,
+    text: 'It holds a royal charter. Its burgesses elect a reeve or mayor and answer to the king\'s sheriff.' },
+  cathedral_city: { label: 'A cathedral city', sizes: ['city'], weight: 35, force: ['cathedral'],
+    text: 'The bishop\'s seat. Bishop, cathedral chapter and a royal castle share its rule, and quarrel over it.' },
+  free_city: { label: 'A self-governing city', sizes: ['city'], weight: 25,
+    text: 'It bought its freedom: a mayor and council of the leading merchants rule it, under the king.' }
+};
+
+// at: chance per size (hamlet, village, small town, large town, city). A number is the chance of one; [chance, lo, hi]
+//     is the chance of lo to hi. sv ("support value"): one for every sv people, from the size svFrom on (default small
+//     town). The count is the larger of the two. needs/not: location or economy tags. with: built only if one of these
+//     is there. unless: not built if this is there. boost: { tag: factor } on the sv count. named: give names from a
+//     list. notes: one is picked. noCount: show without a number.
+const HMA_BUILDINGS = [
+  // church and religion
+  { id: 'parish_church', name: 'Parish church', group: 'religion', at: [0.08, 0.92, [1, 1, 2], [1, 2, 4], 0], sv: 700, svFrom: 'largetown', named: 'church',
+    notes: ['Stone, with a squat tower and a churchyard.', 'Timber nave with a new stone chancel.', 'Stone, the oldest building for miles.'] },
+  { id: 'chapel', name: 'Chapel of ease', plural: 'Chapels of ease', group: 'religion', at: [0.45, 1, 0, 0, 0], unless: 'parish_church',
+    notes: ['A small chapel; for burials and feast days folk walk to the parish church.'] },
+  { id: 'wayside_cross', name: 'Wayside cross', group: 'religion', at: [0.4, 0.5, 0.3, 0, 0], notes: ['A stone cross where the roads meet; travelers pray here.'] },
+  { id: 'priory', name: 'Priory or abbey', plural: 'Priories or abbeys', group: 'religion', at: [0.02, 0.06, 0.3, 0.55, [0.9, 1, 3]],
+    notes: ['Black monks, with their own fields, mill and guest house.', 'A house of canons who serve the parish too.', 'A small priory of nuns, with a school for gentlemen\'s daughters.'] },
+  { id: 'friary', name: 'Friary', group: 'religion', at: [0, 0, 0.1, 0.5, [0.95, 1, 4]], notes: ['Begging friars who preach in the market place and live on alms.'] },
+  { id: 'cathedral', name: 'Cathedral', group: 'religion', at: [0, 0, 0, 0, 0.35], notes: ['The bishop\'s church, half rebuilt, with masons\' lodges round it.', 'A great stone church with twin towers, seen for miles.'] },
+  { id: 'hospital', name: 'Hospital or almshouse', plural: 'Hospitals or almshouses', group: 'religion', at: [0, 0.03, 0.3, 0.75, [1, 2, 5]], notes: ['Run by brothers of a religious order for the old, the sick and poor travelers.'] },
+  { id: 'leper_house', name: 'Leper house', group: 'religion', at: [0, 0, 0.15, 0.4, 0.8], notes: ['A little way outside the houses, with its own chapel.'] },
+  { id: 'tithe_barn', name: 'Tithe barn', group: 'religion', at: [0.05, 0.45, 0.4, 0.2, 0.1], notes: ['Holds the church\'s tenth of every harvest.'] },
+  { id: 'school', name: 'Grammar school', group: 'religion', at: [0, 0, 0.2, 0.5, [1, 1, 3]], notes: ['A priest teaches Latin to the sons of burgesses.'] },
+
+  // lord, law and defense
+  { id: 'manor_house', name: 'Manor house', group: 'lord', at: [0.15, 0.7, 0.3, 0.2, 0.1],
+    notes: ['A timber hall inside a ditch and palisade.', 'A stone hall with a fortified tower.', 'A moated manor house with a gatehouse.', 'An old hall with a walled yard and stables.'] },
+  { id: 'castle', name: 'Castle', group: 'lord', at: [0, 0.04, 0.3, 0.6, 0.9],
+    notes: ['A motte and bailey; the keep is still timber.', 'A square stone keep inside a walled bailey.', 'Curtain walls and round towers, the newest work in stone.'] },
+  { id: 'palisade', name: 'Ditch and palisade', group: 'lord', at: [0, 0.06, 0, 0, 0], noCount: true, notes: ['Dug after a raid in living memory.'] },
+  { id: 'walls', name: 'Town walls and gates', group: 'lord', at: [0, 0, 0.3, 0.75, 0.97], noCount: true, gates: true },
+  { id: 'reeve_house', name: 'Reeve\'s house', group: 'lord', at: [0.15, 0.6, 0, 0, 0], notes: ['The reeve is a villein chosen each year to oversee the work of the fields.'] },
+  { id: 'moot_hall', name: 'Guildhall', group: 'lord', at: [0, 0, 0.5, 0.95, 1], notes: ['Where the town court sits and the burgesses meet.'] },
+  { id: 'guild_halls', name: 'Craft guild halls', plural: 'Craft guild halls', group: 'lord', at: [0, 0, 0, 0.4, [1, 2, 8]], notes: ['Each rich guild has its own hall, chapel and feast day.'] },
+  { id: 'tollbooth', name: 'Tollbooth and gaol', plural: 'Tollbooths and gaols', group: 'lord', at: [0, 0, 0.5, 0.9, [1, 1, 2]], notes: ['Tolls on market goods are paid here; the cells are below.'] },
+  { id: 'stocks', name: 'Stocks and pillory', plural: 'Stocks and pillories', group: 'lord', at: [0.1, 0.6, 1, 1, [1, 1, 3]], notes: ['For cheating bakers, drunks and scolds.'] },
+  { id: 'watch_house', name: 'Watch house', group: 'lord', at: [0, 0, 0, 0.5, [1, 1, 3]], notes: ['The night watch meets here before the curfew bell.'] },
+
+  // farming and the land
+  { id: 'fields', name: 'Open fields', group: 'land', at: [1, 1, 1, 0.7, 0.3], noCount: true,
+    notes: ['Two great fields in strips; one lies fallow each year.', 'Three great fields in strips: winter grain, spring grain and fallow.'] },
+  { id: 'meadow', name: 'Common meadow and pasture', group: 'land', at: [1, 1, 0.8, 0.5, 0.2], noCount: true, notes: ['Hay is shared out by lot each summer.'] },
+  { id: 'woods', name: 'Common woods', group: 'land', at: [0.5, 0.5, 0.3, 0, 0], needs: ['forest', 'timber'], noCount: true, notes: ['Villagers may take fallen wood and run pigs here; the deer are the lord\'s.'] },
+  { id: 'water_mill', name: 'Water mill', group: 'land', at: [0.2, 0.9, [1, 1, 2], [1, 2, 4], [1, 3, 8]], needs: ['river', 'stream'],
+    notes: ['The lord\'s mill: all must grind their grain here and pay the miller a share.', 'The miller takes his share of every sack, and nobody trusts him.'] },
+  { id: 'windmill', name: 'Windmill', group: 'land', at: [0.1, 0.75, [1, 1, 2], [1, 1, 3], [1, 2, 5]], unless: 'water_mill',
+    notes: ['A post mill on a mound; the whole body turns to face the wind.', 'The miller takes his share of every sack, and nobody trusts him.'] },
+  { id: 'common_oven', name: 'Common oven', group: 'land', at: [0.1, 0.55, 0, 0, 0], notes: ['The lord\'s oven, used for a fee.'] },
+  { id: 'barns', name: 'Barns and granaries', plural: 'Barns and granaries', group: 'land', at: [0.5, [1, 1, 3], [1, 2, 5], 0.5, 0.3] },
+  { id: 'dovecote', name: 'Dovecote', group: 'land', at: [0, 0.5, 0.2, 0.1, 0], with: ['manor_house', 'priory'], notes: ['Only the lord may keep doves; they eat the peasants\' grain.'] },
+  { id: 'fishponds', name: 'Fishponds', group: 'land', at: [0, 0.35, 0.3, 0.2, 0], with: ['manor_house', 'priory'], notes: ['Stocked with carp and bream for fast days.'] },
+  { id: 'pinfold', name: 'Pinfold', group: 'land', at: [0.3, 0.6, 0.3, 0, 0], notes: ['A walled pen for stray beasts, released for a fine.'] },
+  { id: 'orchards', name: 'Orchards', group: 'land', at: [0.3, 0.5, 0.4, 0.2, 0], noCount: true },
+  { id: 'sheepcotes', name: 'Sheepcotes and shearing sheds', group: 'land', at: [0.8, 1, 1, 0.5, 0], needs: ['wool'], noCount: true },
+  { id: 'mine', name: 'Mine', group: 'land', at: [0.6, [0.9, 1, 2], [1, 1, 3], [1, 2, 4], [0.5, 1, 3]], needs: ['mining'],
+    notes: ['Tin.', 'Lead, with a little silver.', 'Iron, smelted in bloomeries nearby.', 'Copper.', 'Coal dug from pits.'] },
+  { id: 'quarry', name: 'Quarry', group: 'land', at: [0.2, 0.3, 0.4, 0.4, 0.3], needs: ['hills'], notes: ['Good building stone, carted to the abbeys and castles.'] },
+  { id: 'salt_pans', name: 'Salt pans', group: 'land', at: [[0.6, 1, 3], [1, 2, 6], [1, 4, 10], [1, 6, 15], [0.5, 4, 10]], needs: ['salt'] },
+  { id: 'boats', name: 'Fishing boats', group: 'land', at: [[1, 2, 4], [1, 4, 10], [1, 8, 20], [1, 15, 40], [1, 30, 80]], needs: ['fishing'] },
+  { id: 'charcoal', name: 'Charcoal burners\' huts', group: 'land', at: [0.4, [0.6, 1, 3], [0.4, 1, 3], 0, 0], needs: ['forest'] },
+
+  // food and drink
+  { id: 'alehouse', name: 'Alehouse', group: 'food', at: [0.35, [0.95, 1, 2], 0, 0, 0], named: 'inn', notes: ['A cottage where the alewife sells her brew; a bush over the door says there is ale.'] },
+  { id: 'tavern', name: 'Tavern', group: 'food', sv: 400, named: 'inn' },
+  { id: 'inn', name: 'Inn', group: 'food', at: [0, 0.3, 1, 1, 1], sv: 2000, needs: ['road', 'river', 'coast'], named: 'inn', notes: ['Beds, stabling and a yard for carts.'] },
+  { id: 'baker', name: 'Baker', group: 'food', sv: 800 },
+  { id: 'butcher', name: 'Butcher', group: 'food', sv: 1200 },
+  { id: 'fishmonger', name: 'Fishmonger', group: 'food', sv: 1200, boost: { water: 1.5 } },
+  { id: 'cookshop', name: 'Cookshop', group: 'food', sv: 900, svFrom: 'largetown', notes: ['Pies, roast meats and pottage for those with no hearth of their own.'] },
+  { id: 'poulterer', name: 'Poulterer', group: 'food', sv: 1000, svFrom: 'largetown' },
+  { id: 'wine_seller', name: 'Wine seller', group: 'food', sv: 900, svFrom: 'largetown' },
+  { id: 'brewhouse', name: 'Brewhouse', group: 'food', at: [0, 0, 0.3, 0.6, [1, 1, 4]] },
+
+  // crafts and workshops
+  { id: 'smithy', name: 'Smithy', group: 'craft', at: [0.3, 0.95, 1, 0, 0], sv: 1500 },
+  { id: 'carpenter', name: 'Carpenter', group: 'craft', at: [0.1, 0.6, 0, 0, 0], sv: 550 },
+  { id: 'wheelwright', name: 'Wheelwright', group: 'craft', at: [0, 0.3, 0.6, 0, 0], sv: 2000 },
+  { id: 'potter', name: 'Potter', group: 'craft', at: [0, 0.2, 0, 0, 0], sv: 1500 },
+  { id: 'weaver', name: 'Weaver', group: 'craft', at: [0.2, 0.5, 0, 0, 0], sv: 600, boost: { cloth: 2, wool: 1.5 } },
+  { id: 'fulling_mill', name: 'Fulling mill', group: 'craft', at: [0, 0.2, 0.6, 0.9, [1, 1, 3]], needs: ['river', 'stream'], with: ['weaver'],
+    notes: ['Water-driven hammers beat the new cloth to thicken it.'] },
+  { id: 'dyer', name: 'Dyer', group: 'craft', sv: 1500, boost: { cloth: 2 }, notes: ['Vats of woad and madder; the stream below runs blue and red.'] },
+  { id: 'tanner', name: 'Tanner', group: 'craft', at: [0, 0.15, 0, 0, 0], sv: 2000, notes: ['Downwind and downstream: it stinks.'] },
+  { id: 'shoemaker', name: 'Shoemaker', group: 'craft', at: [0, 0.2, 0, 0, 0], sv: 150 },
+  { id: 'tailor', name: 'Tailor', group: 'craft', sv: 250 },
+  { id: 'cooper', name: 'Cooper', group: 'craft', sv: 700, boost: { fishing: 1.5 } },
+  { id: 'mason', name: 'Mason', group: 'craft', at: [0, 0.1, 0, 0, 0], sv: 500 },
+  { id: 'thatcher', name: 'Thatcher', group: 'craft', at: [0, 0.3, 0, 0, 0], sv: 1800 },
+  { id: 'chandler', name: 'Chandler', group: 'craft', sv: 700, notes: ['Tallow candles for most, beeswax for the church and the rich.'] },
+  { id: 'bowyer', name: 'Bowyer and fletcher', plural: 'Bowyers and fletchers', group: 'craft', sv: 2000 },
+  { id: 'saddler', name: 'Saddler', group: 'craft', sv: 1000, svFrom: 'largetown' },
+  { id: 'cutler', name: 'Cutler', group: 'craft', sv: 2300, svFrom: 'largetown' },
+  { id: 'locksmith', name: 'Locksmith', group: 'craft', sv: 1900, svFrom: 'largetown' },
+  { id: 'glover', name: 'Glover', group: 'craft', sv: 2400, svFrom: 'largetown' },
+  { id: 'hatter', name: 'Hatter', group: 'craft', sv: 950, svFrom: 'largetown' },
+  { id: 'furrier', name: 'Furrier', group: 'craft', sv: 600, svFrom: 'largetown' },
+  { id: 'goldsmith', name: 'Goldsmith', group: 'craft', sv: 1500, svFrom: 'largetown' },
+  { id: 'armorer', name: 'Armorer', group: 'craft', sv: 2500, svFrom: 'largetown' },
+  { id: 'ropemaker', name: 'Ropemaker', group: 'craft', sv: 1900, svFrom: 'largetown', boost: { coast: 2 } },
+  { id: 'woodcarver', name: 'Woodcarver', group: 'craft', sv: 2400, svFrom: 'largetown' },
+  { id: 'scribe', name: 'Scribe', group: 'craft', sv: 2000, svFrom: 'largetown' },
+  { id: 'bookbinder', name: 'Bookbinder', group: 'craft', sv: 3000, svFrom: 'city' },
+  { id: 'illuminator', name: 'Illuminator', group: 'craft', sv: 3900, svFrom: 'city' },
+
+  // trade, travel and services
+  { id: 'market', name: 'Market place and cross', plural: 'Market places and crosses', group: 'trade', at: [0, 0.12, 1, 1, [1, 2, 4]],
+    notes: ['A weekly market by charter.', 'A weekly market, and a fair each year on the patron saint\'s day.'] },
+  { id: 'bridge', name: 'Bridge', group: 'trade', at: [0.15, 0.5, 0.8, 1, [1, 1, 3]], needs: ['river'],
+    notes: ['Stone, with a chapel on it where travelers leave alms for its upkeep.', 'Timber on stone piers; a toll is paid to cross.'] },
+  { id: 'ford', name: 'Ford or ferry', group: 'trade', at: [0.8, 0.6, 0.3, 0, 0], needs: ['river'], unless: 'bridge', noCount: true },
+  { id: 'harbor', name: 'Quay and harbor', group: 'trade', at: [0.3, 0.7, 1, 1, 1], needs: ['coast'], noCount: true },
+  { id: 'warehouses', name: 'Merchants\' warehouses', group: 'trade', at: [0, 0, [0.5, 1, 3], [1, 2, 6], [1, 6, 20]], needs: ['trade', 'coast'] },
+  { id: 'mercer', name: 'Mercer', group: 'trade', at: [0, 0, 0.5, 0, 0], sv: 700, svFrom: 'largetown', notes: ['Fine cloth, silk and small luxuries.'] },
+  { id: 'spicer', name: 'Spicer', group: 'trade', sv: 1400, svFrom: 'largetown' },
+  { id: 'moneylender', name: 'Money changer', group: 'trade', sv: 2500, svFrom: 'largetown', notes: ['Foreign coin changed, and loans at an interest the church condemns.'] },
+  { id: 'barber', name: 'Barber-surgeon', group: 'trade', sv: 350, notes: ['Shaving, pulling teeth, letting blood and setting bones.'] },
+  { id: 'physician', name: 'Physician', group: 'trade', sv: 1700, svFrom: 'largetown' },
+  { id: 'apothecary', name: 'Apothecary', group: 'trade', sv: 2500 },
+  { id: 'bathhouse', name: 'Bathhouse', group: 'trade', sv: 1900, svFrom: 'largetown', notes: ['Hot baths, and a bad name.'] },
+  { id: 'livery', name: 'Livery stable', group: 'trade', sv: 3000, needs: ['road', 'trade'] },
+  { id: 'woodseller', name: 'Wood and hay seller', group: 'trade', sv: 2400, svFrom: 'largetown' },
+
+  // homes (counted from the households; see homes())
+];
+
+// Names for the places that get them, and for the settlement and its lord.
+const HMA_NAMES = {
+  prefixes: ['Ash', 'Oak', 'Elm', 'Thorn', 'Bram', 'Brad', 'Brom', 'Cold', 'Wal', 'Ald', 'Stan', 'Ox', 'Bar', 'Mar', 'Wolf',
+    'Hart', 'Raven', 'Fern', 'Hazel', 'Whit', 'Black', 'Red', 'Green', 'Lang', 'Mid', 'North', 'South', 'East', 'West', 'High',
+    'Shep', 'Kirk', 'Cran', 'Alder', 'Wil', 'Har', 'Hol', 'Wyn', 'Dun', 'Rush', 'Lea', 'Sedge', 'Bur', 'Chal', 'Hen', 'Cot'],
+  suffixes: {
+    any: ['ton', 'ham', 'by', 'ley', 'worth', 'stead', 'field', 'thorpe', 'cote', 'bury'],
+    river: ['ford', 'bridge', 'wick', 'ey', 'bourne'], coast: ['mouth', 'haven', 'wick', 'sea', 'strand'],
+    hills: ['don', 'combe', 'hope', 'ridge', 'low'], forest: ['hurst', 'wood', 'holt', 'den', 'shaw'],
+    crossroads: ['gate', 'stow', 'well', 'cross'], farmland: ['field', 'ham', 'thorpe', 'well']
+  },
+  saints: ['St Mary', 'St Peter', 'St Michael', 'St Andrew', 'St Nicholas', 'St Margaret', 'St Lawrence', 'All Saints', 'Holy Trinity',
+    'St Giles', 'St Botolph', 'St Martin', 'St John the Baptist', 'St Helen', 'St Leonard', 'St Bartholomew', 'St Edmund', 'St Swithun'],
+  lords: ['Sir Hugh', 'Sir Walter', 'Sir Robert', 'Sir Geoffrey', 'Sir Ralph', 'Sir Roger', 'Sir William', 'Sir Richard', 'Sir Gilbert',
+    'Sir Simon', 'Sir Baldwin', 'Sir Alan', 'Lady Matilda', 'Lady Isabel', 'Lady Alice', 'Sir Payn', 'Sir Bertram', 'Sir Osbert'],
+  inns: ['The Red Lion', 'The White Hart', 'The Green Man', 'The Bell', 'The Plough', 'The Wheatsheaf', 'The Black Bull', 'The Swan',
+    'The Rose and Crown', 'The Cock', 'The Star', 'The Saracen\'s Head', 'The Chequers', 'The Bear', 'The Angel', 'The Mitre',
+    'The Three Tuns', 'The Pilgrim', 'The Boar\'s Head', 'The Crossed Keys', 'The Ship', 'The Hart and Hounds', 'The Lamb', 'The Woolpack',
+    'The Fleece', 'The Sun', 'The Half Moon', 'The Eagle', 'The Falcon', 'The Old Oak']
+};
+
+// Who lives there, as shares of the people. Shares wobble a little from town to town.
+const HMA_PEOPLE = {
+  rural: [['Villeins: unfree tenants who hold land and owe the lord work', 45], ['Cottars: cottagers with little or no land, who hire out', 33],
+    ['Freeholders', 9], ['Craftsfolk', 7], ['The lord\'s household and servants', 4], ['Clergy', 2]],
+  town: [['Craftsfolk, their journeymen and apprentices', 34], ['Laborers, carters and servants', 28], ['Burgesses: freemen who hold a town plot', 14],
+    ['The poor and beggars', 10], ['Merchants and their households', 6], ['Clergy, monks and friars', 5], ['Nobles, knights and their households', 3]]
+};
+
+const STYLES = {
+  hma: {
+    label: 'High Middle Ages', years: 'c. 1000 to 1300',
+    text: 'Feudal Europe at its height: manors and open fields, new chartered towns, stone castles and churches, guilds and fairs.',
+    sizes: HMA_SIZES, locations: HMA_LOCATIONS, locationWeights: HMA_LOCATION_WEIGHTS, economies: HMA_ECONOMIES, lordships: HMA_LORDSHIPS,
+    buildings: HMA_BUILDINGS, names: HMA_NAMES, people: HMA_PEOPLE, household: 4.5
+  }
+};
+
+// ================================================================================================================
+// Theme: Low Fantasy
+// ================================================================================================================
+const LOW_BUILDINGS = [
+  { id: 'cunning_folk', name: 'Cunning folk', plural: 'Cunning folk', group: 'uncanny', at: [0.25, 0.45, 0.5, [0.6, 1, 2], [0.8, 2, 4]],
+    notes: ['A cunning woman sells charms, love philtres and herb cures. Most do nothing; a few truly work.',
+      'An old man finds lost things and lifts curses, for a price. The priest preaches against him; half the parish visits him anyway.',
+      'A herb wife who birthed half the village. Some say she can turn a fever or call one down.'] },
+  { id: 'relic', name: 'Wonder-working relic', group: 'uncanny', at: [0.05, 0.12, 0.25, 0.35, 0.6], with: ['parish_church', 'chapel', 'priory', 'cathedral'],
+    notes: ['A saint\'s finger bone in a silver case. Pilgrims come to be healed, and now and then one is.',
+      'A statue of the Virgin said to weep before a death in the parish.',
+      'A spring in the churchyard whose water is said to cure blindness. Once in a long while, it does.'] },
+  { id: 'alchemist', name: 'Alchemist', group: 'uncanny', at: [0, 0, 0.15, 0.45, [0.9, 1, 2]],
+    notes: ['Mostly fumes and debts, but a handful of his tinctures really heal.', 'Works for a rich patron on the secret of gold; sells true potions on the side.'] },
+  { id: 'hedge_wizard', name: 'Hedge wizard', group: 'uncanny', at: [0, 0.02, 0.08, 0.2, [0.5, 1, 2]],
+    notes: ['One of the few in the realm who can cast true spells. Feared, courted and watched by the church.',
+      'A scholar of the old arts with a real spellbook, living quietly under a lord\'s protection.'] },
+  { id: 'standing_stones', name: 'Standing stones', group: 'uncanny', at: [0.2, 0.2, 0.08, 0, 0], noCount: true,
+    notes: ['An old ring of stones in the fields. Folk leave offerings there and will not cross it after dark.'] },
+  { id: 'barrow', name: 'Old barrow', group: 'uncanny', at: [0.15, 0.15, 0.1, 0.05, 0],
+    notes: ['A grassy burial mound from before the faith came. Lights are seen on it on certain nights.'] },
+  { id: 'haunted_ruin', name: 'Haunted ruin', group: 'uncanny', at: [0.05, 0.1, 0.15, 0.2, 0.3],
+    notes: ['A burned house where a family died; no one will build on the plot.', 'An old chapel left to rot after a murder at its altar.', 'A ruined tower older than the town. Its owner is long dead, or should be.'] },
+  { id: 'bounty', name: 'Bounty notices', group: 'uncanny', at: [0, 0.1, 0.3, 0.4, 0.5], noCount: true,
+    notes: ['The bailiff pays for wolves\' heads, and lately for stranger things.'] },
+  { id: 'old_shrine', name: 'Shrine of the old gods', plural: 'Shrines of the old gods', group: 'uncanny', at: [0.1, 0.1, 0.05, 0.1, 0.15],
+    notes: ['Hidden in the woods and still visited in secret, especially by women in childbirth.'] },
+  { id: 'strangers', name: 'Strangers\' houses', group: 'uncanny', at: [0, 0, 0, 0.1, 0.35],
+    notes: ['A few households of dwarves, rare folk here, who keep to themselves and their forges.', 'An elf trader and her kin. Children follow them in the street.'] },
+  { id: 'witch_finders', name: 'Witch-finders\' house', group: 'uncanny', at: [0, 0, 0, 0.05, 0.2], notes: ['Hunters of sorcery with a bishop\'s license, more feared than the sorcerers.'] }
+];
+
+const THEMES = {
+  low: {
+    label: 'Low Fantasy',
+    text: 'The world is mostly as history had it. Magic is real but rare, feared and half-believed; most folk never see a true spell. ' +
+      'Miracles happen now and then. Non-humans are rare and treated as strangers. Monsters live in the wild places, not on the roads.',
+    buildings: LOW_BUILDINGS
+  }
+};
+
+// ================================================================================================================
+// Building a town
+// ================================================================================================================
+function toParams(opts = {}) {
+  const v = Math.max(1, Math.min(VERSION, parseInt(opts.version, 10) || VERSION));
+  const style = STYLES[opts.style] ? opts.style : 'hma';
+  const theme = THEMES[opts.theme] ? opts.theme : 'low';
+  const size = STYLES[style].sizes[opts.size] ? opts.size : 'any';
+  const seed = String(opts.seed || '').trim() || newSeed();
+  return { v, style, theme, size, seed };
+}
+
+// How many of a building, from its `at` and `sv` rules.
+function count(b, ctx) {
+  if (b.needs && !b.needs.some((t) => ctx.tags.has(t))) return 0;
+  if (b.not && b.not.some((t) => ctx.tags.has(t))) return 0;
+  if (b.with && !b.with.some((id) => ctx.built[id])) return 0;
+  if (b.unless && ctx.built[b.unless]) return 0;
+  const rnd = stream(ctx.seed, 'b:' + b.id);
+  let n = 0;
+  const a = b.at && b.at[ctx.sizeIndex];
+  if (a) {
+    const [chance, lo, hi] = Array.isArray(a) ? a : [a, 1, 1];
+    if (rnd() < chance) n = between(rnd, lo, hi);
+  }
+  if (b.sv && ctx.sizeIndex >= ctx.sizeOrder.indexOf(b.svFrom || 'smalltown')) {
+    let boost = 1;
+    for (const [tag, f] of Object.entries(b.boost || {})) if (ctx.tags.has(tag)) boost *= f;
+    const want = ctx.population / b.sv * boost * (0.75 + 0.5 * rnd());
+    let k = Math.floor(want);
+    if (rnd() < want - k) k++;
+    n = Math.max(n, k);
+  }
+  if (ctx.force.has(b.id)) n = Math.max(n, 1);
+  return n;
+}
+
+// "Water mill" -> "Water mills"; names already plural ("Salt pans") stay as they are
+function plural(b) {
+  if (b.plural) return b.plural;
+  const n = b.name;
+  if (/s$/.test(n)) return n;
+  if (/(ch|sh|x)$/.test(n)) return n + 'es';
+  if (/[^aeiou]y$/.test(n)) return n.slice(0, -1) + 'ies';
+  return n + 's';
+}
+
+function describe(b, n, ctx) {
+  const rnd = stream(ctx.seed, 'n:' + b.id);
+  const item = { id: b.id, name: n === 1 || b.noCount ? b.name : plural(b), count: n, noCount: !!b.noCount };
+  if (b.gates) {
+    const gates = { smalltown: [2, 3], largetown: [3, 5], city: [4, 8] }[ctx.sizeKey] || [2, 3];
+    const stone = ctx.sizeKey !== 'smalltown' || rnd() < 0.4;
+    item.note = `${stone ? 'Stone walls' : 'A ditch, bank and timber palisade'} with ${between(rnd, gates[0], gates[1])} gates, shut at curfew.`;
+  } else if (b.notes) item.note = pick(rnd, b.notes);
+  if (b.named) {
+    const list = b.named === 'church' ? ctx.names.saints.map((s) => s + '\'s') : ctx.names.inns;
+    const shown = Math.min(n, 6);
+    item.names = [];
+    for (let i = 0; i < shown; i++) item.names.push(ctx.takeName(b.named, list));
+  }
+  if (b.group === 'uncanny') item.uncanny = true;
+  return item;
+}
+
+function homes(ctx) {
+  const rnd = stream(ctx.seed, 'homes');
+  const h = ctx.households;
+  if (ctx.sizeIndex <= 1) {
+    const villeins = Math.round(h * (0.45 + 0.15 * rnd()));
+    return [
+      { id: 'farmhouses', name: 'Villein farmhouses', count: villeins, note: 'Longhouses with a croft and toft behind; strips in the open fields.' },
+      { id: 'cottages', name: 'Cottars\' cottages', count: Math.max(1, h - villeins), note: 'One-room cottages with a garden plot.' }
+    ];
+  }
+  const burgage = Math.round(h * (0.5 + 0.15 * rnd()));
+  const out = [{ id: 'burgage', name: 'Burgage houses', count: burgage, note: 'Narrow plots on the streets: shop in front, home above, yard behind.' }];
+  if (ctx.sizeIndex >= 3) {
+    const stone = Math.max(1, Math.round(ctx.population / (700 + 300 * rnd())));
+    out.push({ id: 'stone_houses', name: 'Merchants\' stone houses', count: stone, note: 'Stone undercrofts for goods, the hall above.' });
+  }
+  out.push({ id: 'tenements', name: 'Cottages and rented rooms', count: Math.max(1, h - burgage), note: 'Laborers and the poor, in back lanes and outside the gates.' });
+  return out;
+}
+
+function people(ctx) {
+  const rnd = stream(ctx.seed, 'people');
+  const table = ctx.sizeIndex <= 1 ? ctx.style.people.rural : ctx.style.people.town;
+  const shares = table.map(([label, w]) => [label, w * (0.8 + 0.4 * rnd())]);
+  const total = shares.reduce((t, s) => t + s[1], 0);
+  return shares.map(([label, w]) => ({ label, count: Math.round(ctx.population * w / total) })).filter((x) => x.count > 0);
+}
+
+function townName(ctx) {
+  const rnd = stream(ctx.seed, 'name');
+  const n = ctx.names;
+  const own = n.suffixes[ctx.locationKey] || [];
+  const suffix = rnd() < 0.5 && own.length ? pick(rnd, own) : pick(rnd, n.suffixes.any);
+  let prefix = pick(rnd, n.prefixes);
+  if (prefix.toLowerCase().endsWith(suffix[0])) prefix = prefix.slice(0, -1); // Ashham -> Asham
+  let name = prefix + suffix;
+  const extra = rnd();
+  if (ctx.sizeKey === 'smalltown' && extra < 0.15) name = 'Market ' + name;
+  else if (ctx.sizeIndex <= 1 && extra < 0.1) name = pick(rnd, ['Great ', 'Little ', 'Upper ', 'Nether ']) + name;
+  return name;
+}
+
+function build(opts = {}) {
+  const p = toParams(opts);
+  const style = STYLES[p.style];
+  const theme = THEMES[p.theme];
+  const sizeOrder = Object.keys(style.sizes);
+  const sizeKey = p.size !== 'any' ? p.size : weighted(stream(p.seed, 'size'), sizeOrder.map((k) => [k, style.sizes[k].weight]));
+  const size = style.sizes[sizeKey];
+  const sizeIndex = sizeOrder.indexOf(sizeKey);
+  const big = sizeIndex >= 2;
+
+  // population: anywhere in the size's range, leaning to the small end, as real towns did
+  const pr = stream(p.seed, 'population');
+  const population = Math.round(size.pop[0] + (size.pop[1] - size.pop[0]) * Math.pow(pr(), 1.6));
+  const households = Math.max(3, Math.round(population / style.household));
+
+  // where it sits
+  const lr = stream(p.seed, 'location');
+  const lw = style.locationWeights[big ? 'big' : 'small'];
+  const locationKey = weighted(lr, Object.keys(lw).map((k) => [k, lw[k]]));
+  const location = style.locations[locationKey];
+  const tags = new Set(location.tags);
+  if (big || lr() < 0.4) tags.add('road');
+  if (!tags.has('river') && lr() < 0.5) tags.add('stream');
+
+  // what it lives on
+  const er = stream(p.seed, 'economy');
+  const economies = Object.keys(style.economies).filter((k) => {
+    const e = style.economies[k];
+    return e.where.includes(locationKey) && (!e.from || sizeIndex >= sizeOrder.indexOf(e.from));
+  });
+  const economyKey = pick(er, economies);
+  const economy = style.economies[economyKey];
+  for (const t of economy.tags) tags.add(t);
+
+  const ctx = {
+    v: p.v, seed: p.seed, style, sizeKey, sizeIndex, sizeOrder, population, households, locationKey, tags,
+    names: style.names, built: {}, force: new Set()
+  };
+  const used = {};
+  ctx.takeName = (kind, list) => { // a fresh name each time, until the list runs out
+    used[kind] = used[kind] || shuffle(stream(p.seed, 'names:' + kind), list);
+    return used[kind].shift() || pick(stream(p.seed, 'names:' + kind + ':more'), list);
+  };
+
+  // who holds it
+  const hr = stream(p.seed, 'lordship');
+  const lordships = Object.keys(style.lordships).filter((k) => style.lordships[k].sizes.includes(sizeKey));
+  const lordshipKey = weighted(hr, lordships.map((k) => [k, style.lordships[k].weight]));
+  const lordship = style.lordships[lordshipKey];
+  if (lordship.force && (!lordship.forceFrom || sizeIndex >= sizeOrder.indexOf(lordship.forceFrom))) for (const id of lordship.force) ctx.force.add(id);
+  const name = townName(ctx);
+  const lord = pick(hr, style.names.lords) + ' of ' + name;
+  const lordSaint = ctx.takeName('saint', style.names.saints);
+  const lordshipText = lordship.text.replace('{lord}', lord).replace('{saint}', lordSaint);
+
+  // the places, style first, then theme
+  const groups = {};
+  for (const g of Object.keys(GROUPS)) groups[g] = [];
+  for (const b of [...style.buildings, ...theme.buildings]) {
+    if (!inVersion(b, p.v)) continue;
+    const n = count(b, ctx);
+    if (!n) continue;
+    ctx.built[b.id] = n;
+    groups[b.group].push(describe(b, n, ctx));
+  }
+  groups.homes = homes(ctx);
+
+  const o = {
+    version: p.v, seed: p.seed, p, style: p.style, styleLabel: style.label, theme: p.theme, themeLabel: theme.label,
+    name, size: { key: sizeKey, label: size.label, text: size.text }, population, households,
+    location: { key: locationKey, label: location.label, text: location.text },
+    economy: { key: economyKey, label: economy.label, text: economy.text },
+    lordship: { key: lordshipKey, label: lordship.label, text: lordshipText },
+    magic: theme.text,
+    people: people(ctx),
+    groups: Object.keys(GROUPS).filter((g) => groups[g].length).map((g) => ({ key: g, label: GROUPS[g], items: groups[g] }))
+  };
+  o.places = o.groups.reduce((t, g) => t + g.items.filter((i) => g.key !== 'homes').length, 0);
+  o.code = code(o.p);
+  o.link = linkHash(o.p);
+  return o;
+}
+
+// ---------- codes and links ----------
+// A town code: T<version>.<style>.<theme>.<size>.<seed>. The seed is everything after the fourth dot.
+function code(p) { return `T${p.v}.${p.style}.${p.theme}.${p.size}.${p.seed}`; }
+function parseCode(text) {
+  const m = /^T(\d+)\.([a-z]+)\.([a-z]+)\.([a-z]+)\.(.+)$/.exec(String(text || '').trim());
+  if (!m) return null;
+  const v = parseInt(m[1], 10);
+  if (v < 1 || v > VERSION) return { tooNew: true, version: v };
+  return { version: v, style: m[2], theme: m[3], size: m[4], seed: m[5] };
+}
+function linkHash(p) { return '#' + new URLSearchParams({ v: p.v, style: p.style, theme: p.theme, size: p.size, s: p.seed }).toString(); }
+function parseLink(hash) {
+  const q = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+  if (!q.get('s')) return null;
+  const v = parseInt(q.get('v'), 10) || 1;
+  if (v > VERSION) return { tooNew: true, version: v };
+  return { version: v, style: q.get('style'), theme: q.get('theme'), size: q.get('size'), seed: q.get('s') };
+}
+
+// ---------- the town as notes ----------
+function markdown(o, url) {
+  const lines = [`# ${o.name}`, '', `*${o.size.label} of about ${o.population.toLocaleString('en-US')} people (${o.households.toLocaleString('en-US')} households). ${o.styleLabel}, ${o.themeLabel}.*`, ''];
+  lines.push(`- **Where:** ${o.location.label}. ${o.location.text}`);
+  lines.push(`- **Lives on:** ${o.economy.label}. ${o.economy.text}`);
+  lines.push(`- **Held by:** ${o.lordship.label}. ${o.lordship.text}`);
+  lines.push(`- **Magic:** ${o.magic}`, '');
+  lines.push('## People', '');
+  for (const x of o.people) lines.push(`- ${x.label}: about ${x.count.toLocaleString('en-US')}`);
+  for (const g of o.groups) {
+    lines.push('', `## ${g.label}`, '');
+    for (const i of g.items) {
+      let line = `- ${i.name}${i.noCount ? '' : ` (${i.count.toLocaleString('en-US')})`}`;
+      const bits = [];
+      if (i.names && i.names.length) bits.push(i.names.join(', ') + (i.count > i.names.length ? ' and others.' : '.'));
+      if (i.note) bits.push(i.note);
+      if (bits.length) line += ': ' + bits.join(' ');
+      lines.push(line);
+    }
+  }
+  lines.push('', `Town ${o.code}${url ? ` (${url})` : ''}`);
+  return lines.join('\n');
+}
+
+const api = { version: VERSION, STYLES, THEMES, GROUPS, build, code, parseCode, linkHash, parseLink, markdown, toParams, newSeed };
+if (typeof module !== 'undefined' && module.exports) module.exports = api;
+else root.Town = api;
+})(typeof window !== 'undefined' ? window : this);

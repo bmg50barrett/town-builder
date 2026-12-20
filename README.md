@@ -1,0 +1,51 @@
+# Town Builder
+
+A one-page random settlement builder for D&D. Open `index.html` in a browser. The tables and build rules are in `town.js`, which the page loads; keep the two files side by side.
+
+The page is in the house style of Duckweed's D&D Tools, shared with [Dungeon Drafter](https://github.com/bmg50barrett/Dungeon-Maker), the [Encounter Roller](https://github.com/bmg50barrett/duckweeds-encounter-roller), the [Loot Generator](https://github.com/bmg50barrett/Loot-Generator) and the [Puzzle Maker](https://github.com/bmg50barrett/puzzle-generator). `aeldara.css`, `aeldara.js` and `fonts/` are copies of Dungeon-Maker's originals; change them there and copy them here.
+
+## What it makes
+
+Pick a **Style** and a **Theme** (and, if you like, a size), then build. Each town has:
+
+- **A name, size and population**, with households.
+- **Where it sits** (river, coast, crossroads, hills, forest edge, open farmland), **what it lives on** (grain, wool, fishing, timber, mining, salt, cloth, trade) and **who holds it** (a knight, an absent baron, an abbey, the crown, a chartered borough, a bishop...). These feed the building rules: a river town gets water mills and a bridge, a wool town gets sheepcotes, weavers and fulling mills, an abbey's town gets its priory.
+- **People:** who lives there, by rank and work.
+- **Every building and trade**, grouped: church, lord and law, the land, food and drink, crafts, trade and travel, homes. Small places get the archetypal set (church, manor, mill, smithy, alehouse, open fields, cottages); towns add trades by "support value" (one baker for every 800 or so people, one shoemaker per 150, and so on). Churches, inns, taverns and alehouses get names.
+- **The theme's touches**, listed on their own and marked with a gold diamond.
+
+Visuals (maps, pictures) are planned for later.
+
+### Styles and themes
+
+- **High Middle Ages** (c. 1000 to 1300): five sizes, from hamlet (20 to 100 people) to city (8,000 to 25,000).
+- **Low Fantasy**: magic real but rare and feared, the odd true miracle, rare non-humans. Adds cunning folk, relics, alchemists, hedge wizards, standing stones, barrows, haunted ruins and the like.
+
+A style is one entry in `STYLES` in `town.js` (sizes, locations, economies, lordships, buildings, names, people); a theme is one entry in `THEMES` (its text and its own buildings). Add more of either the same way.
+
+## Seeds, codes and links
+
+Every town has a **town code** like `T1.hma.low.any.k3x9pq`: generator version, style, theme, size, seed. The page address holds the same, so "Copy town link" and "Copy town code" both rebuild the town exactly. You can also type any word as a seed: it builds with the settings on the page and the newest version.
+
+**Shared towns never change.** The code carries the version it was made with, and the generator keeps every old version working:
+
+- When a table or rule changes, raise `VERSION` in `town.js`. Give new table entries `since: N`, retire old ones with `until: N`, and branch rule changes on `ctx.v`. Never edit or reorder what an older version reads.
+- Each part of the town rolls from its own named stream of the seed, so a new building type does not reshuffle everything else.
+- `tests/pinned-towns.json` holds 40 towns from every version. The tests fail if any of them changes. After raising `VERSION`, run `node tests/town.test.js --pin` to add the new version's towns; it never rewrites an older version's.
+
+## Headless use
+
+```js
+const Town = require('./town.js');            // or <script src="town.js"></script> for window.Town
+const o = Town.build({ style: 'hma', theme: 'low', size: 'village', seed: 'riverford' });
+o.name; o.population; o.groups;               // groups: [{ key, label, items: [{ id, name, count, names, note }] }]
+Town.build(Town.parseCode('T1.hma.low.any.k3x9pq'));  // rebuild from a code
+Town.markdown(o);                             // the town as notes
+```
+
+## Tests
+
+```
+node tests/town.test.js      # table checks, builds of every style, theme and size, codes and links, pinned towns
+node tests/style.test.js     # the house style copies have not drifted (with a Dungeon-Maker folder beside this one)
+```
