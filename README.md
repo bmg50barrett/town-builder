@@ -10,6 +10,7 @@ Pick a **Style** and a **Theme** (and, if you like, a size, a location and an ec
 
 - **A name, size and population**, with households.
 - **Where it sits** (river, coast, crossroads, hills, forest edge, open farmland), **what it lives on** (grain, wool, fishing, timber, mining, salt, cloth, trade) and **who holds it** (a knight, an absent baron, an abbey, the crown, a chartered borough, a bishop...). These feed the building rules: a river town gets water mills and a bridge, a wool town gets sheepcotes, weavers and fulling mills, an abbey's town gets its priory.
+- **Varied details:** each of those lines, and the **Magic** line, is picked from several versions (On the bank of a river, In a river bend, On both banks of a river...), and some bring something with them: a town on both banks always has a bridge, a river mouth counts as a river too.
 - **People:** who lives there, by rank and work.
 - **Every building and trade**, grouped: church, lord and law, the land, food and drink, crafts, trade and travel, homes. Small places get the archetypal set (church, manor, mill, smithy, alehouse, open fields, cottages); towns add trades by "support value" (one baker for every 800 or so people, one shoemaker per 150, and so on). Churches, inns, taverns and alehouses get names.
 - **The theme's touches**, listed on their own and marked with a gold diamond.
@@ -35,6 +36,8 @@ Every town has a **town code** like `T1.hma.low.any.k3x9pq`: generator version, 
 - Each part of the town rolls from its own named stream of the seed, so a new building type does not reshuffle everything else.
 - `tests/pinned-towns.json` holds 40 towns from every version. The tests fail if any of them changes. After raising `VERSION`, run `node tests/town.test.js --pin` to add the new version's towns; it never rewrites an older version's.
 
+Versions so far: 1, the first release; 2, varied details for Where, Lives on, Held by and Magic. A version 1 code still shows its old one-line texts.
+
 ## Headless use
 
 ```js
@@ -42,7 +45,7 @@ const Town = require('./town.js');            // or <script src="town.js"></scri
 const o = Town.build({ style: 'hma', theme: 'low', size: 'village', seed: 'riverford' });
 o.name; o.population; o.groups;               // groups: [{ key, label, items: [{ id, name, count, names, note }] }]
 Town.build(Town.parseCode('T1.hma.low.any.k3x9pq'));  // rebuild from a code
-Town.reroll(o, 'food');                       // one part again: name, where, economy, lordship, people, or a group key
+Town.reroll(o, 'food');                       // one part again: name, where, economy, lordship, people, magic, or a group key
 Town.markdown(o);                             // the town as notes
 ```
 

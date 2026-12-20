@@ -21,7 +21,10 @@
 (function (root) {
 'use strict';
 
-const VERSION = 1; // the newest generator version
+const VERSION = 2; // the newest generator version
+// Version history (each one keeps building its old towns exactly):
+// 1 (2026-12-20): first release.
+// 2 (2026-12-20): varied details for Where, Lives on, Held by and Magic (DETAILS tables, MAGIC lists).
 
 // ---------- seeded randomness ----------
 function hashStr(str) { // string -> 32-bit seed (xmur3)
@@ -100,6 +103,93 @@ const HMA_ECONOMIES = {
   salt: { label: 'Salt', tags: ['salt'], prefer: 'coast', where: ['coast'], text: 'Salt boiled from seawater in pans along the shore.' },
   cloth: { label: 'Cloth', tags: ['cloth', 'wool'], prefer: 'river', where: ['river', 'farmland', 'crossroads', 'hills'], from: 'smalltown', text: 'Weaving, fulling and dyeing; its cloth sells far away.' },
   trade: { label: 'Trade', tags: ['trade'], prefer: 'crossroads', where: ['river', 'coast', 'crossroads'], from: 'smalltown', text: 'Merchants, carters and boats: goods pass through and pay toll.' }
+};
+
+// Varied details for the summary lines, from version 2 on (version 1 towns use each entry's one `text`).
+// A detail may carry its own label, `only: 'small'` (hamlet, village) or `only: 'big'` (towns and cities), extra
+// location tags and buildings it makes certain (force).
+const HMA_DETAILS = {
+  where: {
+    river: [
+      { label: 'On the bank of a river', text: 'It stands over the riverbank, its docks pushing out into the rushing water.' },
+      { label: 'On both banks of a river', text: 'Its buildings crowd both sides of a narrow, fast stretch of river: easy to cross by the bridge, hazardous by boat.', force: ['bridge'] },
+      { label: 'At a river ford', text: 'It grew up at the one place for miles where carts can wade across.', only: 'small' },
+      { label: 'In a river bend', text: 'The river loops round it on three sides, a moat it never had to dig.' },
+      { label: 'Where two rivers meet', text: 'It sits on the tongue of land where a small river joins a greater one.' },
+      { label: 'On a river', text: 'It rises on a low bluff above the water meadows, safe from all but the worst floods.' }
+    ],
+    coast: [
+      { label: 'On the coast', text: 'It sits alone on the sandy shore of the sea.', only: 'small' },
+      { label: 'On the coast', text: 'It sits a mile back from the shore, with paths leading down to the docks.' },
+      { label: 'On the coast', text: 'It is nestled between sand dunes on a quiet stretch of beach.', only: 'small' },
+      { label: 'On a sheltered bay', text: 'Its harbor lies in the crook of a bay, out of the worst of the winter gales.' },
+      { label: 'At a river mouth', text: 'It sits where a river meets the sea, its quays busy with river barges and seagoing ships alike.', tags: ['river'] },
+      { label: 'On the cliffs', text: 'It clings to the top of high cliffs; a steep stair cut in the rock leads down to the boats.' }
+    ],
+    crossroads: [
+      { label: 'At a crossroads', text: 'Two old roads meet in its market place, and carters stop for the night.' },
+      { label: 'On an old road', text: 'It strings out along a paved road built by a forgotten empire.' },
+      { label: 'At a crossroads', text: 'A stone cross marks where the drovers\' road crosses the king\'s highway.' },
+      { label: 'At a crossroads', text: 'Four roads meet at its green, and the gallows stand at the junction as a warning.' }
+    ],
+    hills: [
+      { label: 'In hill country', text: 'It sits in a sheltered valley among hills and moorland.' },
+      { label: 'On a hilltop', text: 'It crowns a steep hill and can be seen for miles.' },
+      { label: 'On a hillside', text: 'Its houses climb the slope in terraces, and every street is a stair.' },
+      { label: 'In a high valley', text: 'It lies at the head of a narrow valley, cut off when the winter snows come.' },
+      { label: 'Below a mountain pass', text: 'It is the last place to buy bread before the pass, and the first after it.', tags: ['road'] }
+    ],
+    forest: [
+      { label: 'At the forest edge', text: 'Its fields were cut from the edge of a great forest, which creeps back every year.' },
+      { label: 'In a forest clearing', text: 'It sits in a wide clearing, the trees pressing in on every side.' },
+      { label: 'At the forest edge', text: 'The king\'s forest begins at the last field, and poaching there is a hanging matter.' },
+      { label: 'Deep in the woods', text: 'Old woodland walls it in; the only ways out are a cart track and the charcoal burners\' paths.', only: 'small' }
+    ],
+    farmland: [
+      { label: 'In open farmland', text: 'It lies in rolling, well-tilled country.' },
+      { label: 'In open farmland', text: 'Its fields run out flat to the horizon, broken only by hedges and a few lone oaks.' },
+      { label: 'In a fertile vale', text: 'It lies in a broad green vale with the richest soil in the shire.' },
+      { label: 'In open farmland', text: 'It sits on a low rise above the fields, its church tower the tallest thing for miles.' },
+      { label: 'On the edge of the fens', text: 'Dry fields on one side, reed beds and marsh on the other; some rents are paid in eels.' }
+    ]
+  },
+  economy: {
+    grain: ['Wheat, barley and oats from the open fields.', 'Its fields yield good wheat, and the surplus goes to market by cart.',
+      'Barley for ale and oats for the horses; a bad harvest means a hungry spring.', 'Rich harvests most years; the tithe barn is the biggest building after the church.'],
+    wool: ['Great flocks of sheep; the wool goes to the cloth towns.', 'Flocks graze the uplands, and wool merchants come each summer to buy the clip.',
+      'The best fleeces go across the sea, and its wool men are richer than some knights.', 'Sheep outnumber people ten to one, and every family keeps a few.'],
+    fishing: ['Its boats bring in fish, salted and smoked for the markets inland.', 'Herring in season, salted in barrels; the whole place smells of it.',
+      'The boats go out before dawn, and the catch is sold on the shore before noon.', 'Eels and fish from weirs and traps, sold to the abbeys for fast days.'],
+    timber: ['Wood, charcoal, bark for the tanners, and pigs fattened on acorns.', 'Woodcutters, charcoal burners and swineherds: the forest feeds it.',
+      'Oak for ships and beams, carted or floated to the towns.', 'The lord\'s foresters sell licenses to cut; poachers do the rest.'],
+    mining: ['Mines in the hills, worked under the lord\'s license.', 'The miners keep their own court and customs, and the lord takes a share of every load.',
+      'The hills are riddled with old workings, and a new seam turns up every few years.', 'Ore is carted down to the smelters by the stream, which runs rust red.'],
+    salt: ['Salt boiled from seawater in pans along the shore.', 'Brine boils in great lead pans over peat fires, day and night.',
+      'Its salt goes to the fishing towns for the herring barrels, and inland at a good price.'],
+    cloth: ['Weaving, fulling and dyeing; its cloth sells far away.', 'Weavers, fullers and dyers; its cloth carries the town\'s seal at the great fairs.',
+      'Its scarlet cloth is famous, and the dyers\' guild runs the town in all but name.', 'Spinning in every cottage and weaving in every street.'],
+    trade: ['Merchants, carters and boats: goods pass through and pay toll.', 'Its summer fair draws merchants from three kingdoms.',
+      'Wine, wool and salt change hands here, and the tolls make its lord rich.', 'Its warehouses hold goods from distant lands, and its merchants lend money to the king.']
+  },
+  lordship: {
+    knight: ['{lord} holds it as one manor of a knight\'s fee and lives in the manor house.', '{lord} holds it for forty days\' knight service a year, and is seldom home.',
+      '{lord} holds it: a hard landlord who knows every tenant\'s debts.', '{lord} has just come into it, after the old lord died without a son.'],
+    baron: ['It is one of many manors of a baron who lives elsewhere; the steward and the reeve run it.',
+      'A great baron holds it among forty manors and has never seen it; the steward rides in twice a year.',
+      'Its baron is away on crusade, and the steward does as he pleases.'],
+    abbey: ['It belongs to the abbey of {saint}, whose bailiff collects the rents and tithes.', 'The monks of {saint} hold it: fair landlords, but strict about tithes.',
+      'A dying lord gave it to the abbey of {saint} to pay for prayers for his soul.'],
+    crown: ['It is the king\'s own land, run by a royal bailiff.', 'The king\'s bailiff runs it, and a royal hunting lodge stands nearby.',
+      'It is royal land: the sheriff collects its rents and tries its crimes.'],
+    borough: ['{lord} granted its burgesses a charter: they hold their plots for a money rent and run their own market.',
+      '{lord} founded it on an empty field two generations ago and sold the plots to settlers.'],
+    royal_borough: ['It holds a royal charter. Its burgesses elect a reeve or mayor and answer to the king\'s sheriff.',
+      'It bought its charter from the king for a great sum, and guards its rights jealously.'],
+    cathedral_city: ['The bishop\'s seat. Bishop, cathedral chapter and a royal castle share its rule, and quarrel over it.',
+      'The bishop rules the cathedral close and the burgesses rule the streets; they are always at law with each other.'],
+    free_city: ['It bought its freedom: a mayor and council of the leading merchants rule it, under the king.',
+      'Its council of merchants answers to no lord but the king, and the king needs their loans.']
+  }
 };
 
 // Who holds it. `sizes` lists where it can come up; `force` makes buildings certain.
@@ -278,7 +368,7 @@ const STYLES = {
     label: 'High Middle Ages', years: 'c. 1000 to 1300',
     text: 'Feudal Europe at its height: manors and open fields, new chartered towns, stone castles and churches, guilds and fairs.',
     sizes: HMA_SIZES, locations: HMA_LOCATIONS, locationWeights: HMA_LOCATION_WEIGHTS, economies: HMA_ECONOMIES, lordships: HMA_LORDSHIPS,
-    buildings: HMA_BUILDINGS, names: HMA_NAMES, people: HMA_PEOPLE, household: 4.5
+    buildings: HMA_BUILDINGS, names: HMA_NAMES, details: HMA_DETAILS, people: HMA_PEOPLE, household: 4.5
   }
 };
 
@@ -314,12 +404,24 @@ const LOW_BUILDINGS = [
   { id: 'witch_finders', name: 'Witch-finders\' house', group: 'uncanny', at: [0, 0, 0, 0.05, 0.2], notes: ['Hunters of sorcery with a bishop\'s license, more feared than the sorcerers.'] }
 ];
 
+// What magic is like in this town (version 2 on; version 1 towns show the theme's text).
+const LOW_MAGIC = [
+  'Magic is rare here and spoken of in whispers. Most folk have never seen a true spell.',
+  'The priest is said to have healed a dying child with a prayer. Nobody has seen him do it since.',
+  'Folk hang iron over their doors and salt their thresholds. Whether it works, nobody knows, but nobody stops.',
+  'A wizard passed through a generation ago. The old folk still argue about what he did.',
+  'Strange lights are seen out in the wild some nights, and sensible people stay indoors.',
+  'The church preaches that sorcery is the devil\'s work, and a woman was tried as a witch last year.',
+  'Charms and blessings are everywhere; true magic is not. A wandering astrologer is the nearest thing to a mage most have met.',
+  'Monsters are tales for children here, until every few winters someone is found torn apart in the fields.'
+];
+
 const THEMES = {
   low: {
     label: 'Low Fantasy',
     text: 'The world is mostly as history had it. Magic is real but rare, feared and half-believed; most folk never see a true spell. ' +
       'Miracles happen now and then. Non-humans are rare and treated as strangers. Monsters live in the wild places, not on the roads.',
-    buildings: LOW_BUILDINGS
+    buildings: LOW_BUILDINGS, magic: LOW_MAGIC
   }
 };
 
@@ -328,7 +430,7 @@ const THEMES = {
 // ================================================================================================================
 // The parts of a town that can be rolled again on their own. A reroll of a part draws that part's streams with a
 // counter added (key~1, key~2...), so a town with no rerolls rolls exactly as before.
-const PARTS = ['name', 'where', 'economy', 'lordship', 'people', ...Object.keys(GROUPS)];
+const PARTS = ['name', 'where', 'economy', 'lordship', 'people', ...Object.keys(GROUPS), 'magic']; // add new parts at the end
 const NAME_PART = { inn: 'food', church: 'religion', saint: 'lordship' }; // which part's reroll gives new names of each kind
 function cleanRerolls(r) {
   const out = {};
@@ -481,6 +583,13 @@ function build(opts = {}) {
   // the name keeps the ending of the place it was first given, so rerolling where it sits does not rename it
   const nameLocationKey = p.rerolls.where && p.location === 'any' ? weighted(stream(p.seed, 'location'), fits) : locationKey;
   const tags = new Set(location.tags);
+  // version 2 on: a varied detail for where it sits (from its own stream, so the dice above stay as they were)
+  const detail = (key, list) => {
+    const ok = (list || []).filter((d) => !d.only || d.only === (big ? 'big' : 'small'));
+    return p.v >= 2 && ok.length ? pick(stream(p.seed, part('detail:' + key, key)), ok) : null;
+  };
+  const whereDetail = detail('where', style.details && style.details.where[locationKey]) || { label: location.label, text: location.text };
+  for (const t of whereDetail.tags || []) tags.add(t);
   if (big || lr() < 0.4) tags.add('road');
   if (!tags.has('river') && lr() < 0.5) tags.add('stream');
 
@@ -497,7 +606,7 @@ function build(opts = {}) {
 
   const ctx = {
     v: p.v, seed: p.seed, style, sizeKey, sizeIndex, sizeOrder, population, households, locationKey, nameLocationKey, tags,
-    names: style.names, built: {}, force: new Set(), stream: (key, name) => stream(p.seed, part(key, name))
+    names: style.names, built: {}, force: new Set(whereDetail.force || []), stream: (key, name) => stream(p.seed, part(key, name))
   };
   const used = {};
   ctx.takeName = (kind, list) => { // a fresh name each time, until the list runs out
@@ -514,7 +623,10 @@ function build(opts = {}) {
   const name = townName(ctx);
   const lord = pick(hr, style.names.lords) + ' of ' + name;
   const lordSaint = ctx.takeName('saint', style.names.saints);
-  const lordshipText = lordship.text.replace('{lord}', lord).replace('{saint}', lordSaint);
+  const lordshipLine = detail('lordship', style.details && style.details.lordship[lordshipKey]) || lordship.text;
+  const lordshipText = lordshipLine.replace('{lord}', lord).replace('{saint}', lordSaint);
+  const economyText = detail('economy', style.details && style.details.economy[economyKey]) || economy.text;
+  const magic = detail('magic', theme.magic) || theme.text;
 
   // the places, style first, then theme
   const groups = {};
@@ -531,10 +643,10 @@ function build(opts = {}) {
   const o = {
     version: p.v, seed: p.seed, p, style: p.style, styleLabel: style.label, theme: p.theme, themeLabel: theme.label,
     name, size: { key: sizeKey, label: size.label, text: size.text }, population, households,
-    location: { key: locationKey, label: location.label, text: location.text },
-    economy: { key: economyKey, label: economy.label, text: economy.text },
+    location: { key: locationKey, label: whereDetail.label, text: whereDetail.text },
+    economy: { key: economyKey, label: economy.label, text: economyText },
     lordship: { key: lordshipKey, label: lordship.label, text: lordshipText },
-    magic: theme.text,
+    magic,
     people: people(ctx),
     groups: Object.keys(GROUPS).filter((g) => groups[g].length).map((g) => ({ key: g, label: GROUPS[g], items: groups[g] }))
   };
