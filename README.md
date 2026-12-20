@@ -6,7 +6,7 @@ The page is in the house style of Duckweed's D&D Tools, shared with [Dungeon Dra
 
 ## What it makes
 
-Pick a **Style** and a **Theme** (and, if you like, a size), then build. Each town has:
+Pick a **Style** and a **Theme** (and, if you like, a size, a location and an economy; each defaults to Any), then build. A picked economy greys out the locations and sizes it does not fit (Fishing needs a coast or river; Cloth and Trade need a small town or bigger). If the location or size you had picked no longer fits, it moves to the economy's preferred one, and a notice over the dropdown says so for a second and a half. Each town has:
 
 - **A name, size and population**, with households.
 - **Where it sits** (river, coast, crossroads, hills, forest edge, open farmland), **what it lives on** (grain, wool, fishing, timber, mining, salt, cloth, trade) and **who holds it** (a knight, an absent baron, an abbey, the crown, a chartered borough, a bishop...). These feed the building rules: a river town gets water mills and a bridge, a wool town gets sheepcotes, weavers and fulling mills, an abbey's town gets its priory.
@@ -27,7 +27,7 @@ A style is one entry in `STYLES` in `town.js` (sizes, locations, economies, lord
 
 ## Seeds, codes and links
 
-Every town has a **town code** like `T1.hma.low.any.k3x9pq`: generator version, style, theme, size, seed. Rerolled parts follow a `~` (`T1.hma.low.any.k3x9pq~food2,name1`). The page address holds the same, so "Copy town link" and "Copy town code" both rebuild the town exactly. You can also type any word as a seed: it builds with the settings on the page and the newest version.
+Every town has a **town code** like `T1.hma.low.any.k3x9pq`: generator version, style, theme, size, seed. A picked location or economy joins the size (`T1.hma.low.any+coast+fishing.k3x9pq`). Rerolled parts follow a `~` (`T1.hma.low.any.k3x9pq~food2,name1`). The page address holds the same, so "Copy town link" and "Copy town code" both rebuild the town exactly. You can also type any word as a seed: it builds with the settings on the page and the newest version.
 
 **Shared towns never change.** The code carries the version it was made with, and the generator keeps every old version working:
 

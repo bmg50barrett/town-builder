@@ -89,16 +89,17 @@ const HMA_LOCATION_WEIGHTS = { // small places can be anywhere; big ones grew on
   big: { river: 40, coast: 25, crossroads: 20, hills: 8, forest: 4, farmland: 3 }
 };
 
-// What it lives on. `where` lists the locations it fits; `from` is the smallest size it fits.
+// What it lives on. `where` lists the locations it fits, `prefer` is where it goes when the page's location does not
+// fit; `from` is the smallest size it fits.
 const HMA_ECONOMIES = {
-  grain: { label: 'Grain', tags: ['grain'], where: ['river', 'farmland', 'crossroads', 'hills', 'forest', 'coast'], text: 'Wheat, barley and oats from the open fields.' },
-  wool: { label: 'Wool', tags: ['wool'], where: ['farmland', 'hills', 'crossroads'], text: 'Great flocks of sheep; the wool goes to the cloth towns.' },
-  fishing: { label: 'Fishing', tags: ['fishing'], where: ['coast', 'river'], text: 'Its boats bring in fish, salted and smoked for the markets inland.' },
-  timber: { label: 'Timber and charcoal', tags: ['timber'], where: ['forest'], text: 'Wood, charcoal, bark for the tanners, and pigs fattened on acorns.' },
-  mining: { label: 'Mining', tags: ['mining'], where: ['hills'], text: 'Mines in the hills, worked under the lord\'s license.' },
-  salt: { label: 'Salt', tags: ['salt'], where: ['coast'], text: 'Salt boiled from seawater in pans along the shore.' },
-  cloth: { label: 'Cloth', tags: ['cloth', 'wool'], where: ['river', 'farmland', 'crossroads', 'hills'], from: 'smalltown', text: 'Weaving, fulling and dyeing; its cloth sells far away.' },
-  trade: { label: 'Trade', tags: ['trade'], where: ['river', 'coast', 'crossroads'], from: 'smalltown', text: 'Merchants, carters and boats: goods pass through and pay toll.' }
+  grain: { label: 'Grain', tags: ['grain'], prefer: 'farmland', where: ['river', 'farmland', 'crossroads', 'hills', 'forest', 'coast'], text: 'Wheat, barley and oats from the open fields.' },
+  wool: { label: 'Wool', tags: ['wool'], prefer: 'hills', where: ['farmland', 'hills', 'crossroads'], text: 'Great flocks of sheep; the wool goes to the cloth towns.' },
+  fishing: { label: 'Fishing', tags: ['fishing'], prefer: 'coast', where: ['coast', 'river'], text: 'Its boats bring in fish, salted and smoked for the markets inland.' },
+  timber: { label: 'Timber and charcoal', tags: ['timber'], prefer: 'forest', where: ['forest'], text: 'Wood, charcoal, bark for the tanners, and pigs fattened on acorns.' },
+  mining: { label: 'Mining', tags: ['mining'], prefer: 'hills', where: ['hills'], text: 'Mines in the hills, worked under the lord\'s license.' },
+  salt: { label: 'Salt', tags: ['salt'], prefer: 'coast', where: ['coast'], text: 'Salt boiled from seawater in pans along the shore.' },
+  cloth: { label: 'Cloth', tags: ['cloth', 'wool'], prefer: 'river', where: ['river', 'farmland', 'crossroads', 'hills'], from: 'smalltown', text: 'Weaving, fulling and dyeing; its cloth sells far away.' },
+  trade: { label: 'Trade', tags: ['trade'], prefer: 'crossroads', where: ['river', 'coast', 'crossroads'], from: 'smalltown', text: 'Merchants, carters and boats: goods pass through and pay toll.' }
 };
 
 // Who holds it. `sizes` lists where it can come up; `force` makes buildings certain.
@@ -341,9 +342,19 @@ function toParams(opts = {}) {
   const v = Math.max(1, Math.min(VERSION, parseInt(opts.version, 10) || VERSION));
   const style = STYLES[opts.style] ? opts.style : 'hma';
   const theme = THEMES[opts.theme] ? opts.theme : 'low';
-  const size = STYLES[style].sizes[opts.size] ? opts.size : 'any';
+  const S = STYLES[style];
+  let size = S.sizes[opts.size] ? opts.size : 'any';
+  let location = S.locations[opts.location] ? opts.location : 'any';
+  const economy = S.economies[opts.economy] ? opts.economy : 'any';
+  // a picked economy wins: a location or size it does not fit moves to one it does
+  if (economy !== 'any') {
+    const e = S.economies[economy];
+    if (location !== 'any' && !e.where.includes(location)) location = e.prefer;
+    const order = Object.keys(S.sizes);
+    if (e.from && size !== 'any' && order.indexOf(size) < order.indexOf(e.from)) size = e.from;
+  }
   const seed = String(opts.seed || '').trim() || newSeed();
-  return { v, style, theme, size, seed, rerolls: cleanRerolls(opts.rerolls) };
+  return { v, style, theme, size, location, economy, seed, rerolls: cleanRerolls(opts.rerolls) };
 }
 
 // How many of a building, from its `at` and `sv` rules.
@@ -446,7 +457,10 @@ function build(opts = {}) {
   const style = STYLES[p.style];
   const theme = THEMES[p.theme];
   const sizeOrder = Object.keys(style.sizes);
-  const sizeKey = p.size !== 'any' ? p.size : weighted(stream(p.seed, 'size'), sizeOrder.map((k) => [k, style.sizes[k].weight]));
+  const pickedEconomy = p.economy !== 'any' ? style.economies[p.economy] : null;
+  const fromSize = pickedEconomy && pickedEconomy.from ? sizeOrder.indexOf(pickedEconomy.from) : 0;
+  const sizeKey = p.size !== 'any' ? p.size
+    : weighted(stream(p.seed, 'size'), sizeOrder.filter((k, i) => i >= fromSize).map((k) => [k, style.sizes[k].weight]));
   const size = style.sizes[sizeKey];
   const sizeIndex = sizeOrder.indexOf(sizeKey);
   const big = sizeIndex >= 2;
@@ -460,10 +474,12 @@ function build(opts = {}) {
   const part = (key, name) => (p.rerolls[name] ? key + '~' + p.rerolls[name] : key);
   const lr = stream(p.seed, part('location', 'where'));
   const lw = style.locationWeights[big ? 'big' : 'small'];
-  const locationKey = weighted(lr, Object.keys(lw).map((k) => [k, lw[k]]));
+  const fits = Object.keys(lw).filter((k) => !pickedEconomy || pickedEconomy.where.includes(k)).map((k) => [k, lw[k]]);
+  const rolledLocation = weighted(lr, fits); // drawn even when the page picks one, so the rest of the dice stay in step
+  const locationKey = p.location !== 'any' ? p.location : rolledLocation;
   const location = style.locations[locationKey];
   // the name keeps the ending of the place it was first given, so rerolling where it sits does not rename it
-  const nameLocationKey = p.rerolls.where ? weighted(stream(p.seed, 'location'), Object.keys(lw).map((k) => [k, lw[k]])) : locationKey;
+  const nameLocationKey = p.rerolls.where && p.location === 'any' ? weighted(stream(p.seed, 'location'), fits) : locationKey;
   const tags = new Set(location.tags);
   if (big || lr() < 0.4) tags.add('road');
   if (!tags.has('river') && lr() < 0.5) tags.add('stream');
@@ -474,7 +490,8 @@ function build(opts = {}) {
     const e = style.economies[k];
     return e.where.includes(locationKey) && (!e.from || sizeIndex >= sizeOrder.indexOf(e.from));
   });
-  const economyKey = pick(er, economies);
+  const rolledEconomy = pick(er, economies);
+  const economyKey = p.economy !== 'any' ? p.economy : rolledEconomy;
   const economy = style.economies[economyKey];
   for (const t of economy.tags) tags.add(t);
 
@@ -531,22 +548,27 @@ function build(opts = {}) {
 // A town code: T<version>.<style>.<theme>.<size>.<seed>. The seed is everything after the fourth dot.
 // Rerolled parts follow the seed after a ~ (T1.hma.low.any.k3x9pq~food2,name1). A seed that holds a ~ itself gets a
 // closing ~ even with no rerolls, so the code always reads back the same.
+// A picked location or economy joins the size part: T1.hma.low.any+coast+fishing.k3x9pq.
 function code(p) {
   const r = rerollText(p.rerolls || {});
-  return `T${p.v}.${p.style}.${p.theme}.${p.size}.${p.seed}` + (r || p.seed.includes('~') ? '~' + r : '');
+  const where = (p.location && p.location !== 'any') || (p.economy && p.economy !== 'any') ? `+${p.location || 'any'}+${p.economy || 'any'}` : '';
+  return `T${p.v}.${p.style}.${p.theme}.${p.size}${where}.${p.seed}` + (r || p.seed.includes('~') ? '~' + r : '');
 }
 function parseCode(text) {
-  const m = /^T(\d+)\.([a-z]+)\.([a-z]+)\.([a-z]+)\.(.+)$/.exec(String(text || '').trim());
+  const m = /^T(\d+)\.([a-z]+)\.([a-z]+)\.([a-z]+)(?:\+([a-z]+)\+([a-z]+))?\.(.+)$/.exec(String(text || '').trim());
   if (!m) return null;
   const v = parseInt(m[1], 10);
   if (v < 1 || v > VERSION) return { tooNew: true, version: v };
-  let seed = m[5], rerolls = {};
+  let seed = m[7], rerolls = {};
   const cut = seed.lastIndexOf('~');
   if (cut >= 0 && /^([a-z]+\d+(,[a-z]+\d+)*)?$/.test(seed.slice(cut + 1))) { rerolls = cleanRerolls(seed.slice(cut + 1)); seed = seed.slice(0, cut); }
-  return { version: v, style: m[2], theme: m[3], size: m[4], seed, rerolls };
+  return { version: v, style: m[2], theme: m[3], size: m[4], location: m[5] || 'any', economy: m[6] || 'any', seed, rerolls };
 }
 function linkHash(p) {
-  const q = { v: p.v, style: p.style, theme: p.theme, size: p.size, s: p.seed };
+  const q = { v: p.v, style: p.style, theme: p.theme, size: p.size };
+  if (p.location && p.location !== 'any') q.loc = p.location;
+  if (p.economy && p.economy !== 'any') q.econ = p.economy;
+  q.s = p.seed;
   const r = rerollText(p.rerolls || {});
   if (r) q.r = r;
   return '#' + new URLSearchParams(q).toString();
@@ -556,7 +578,7 @@ function parseLink(hash) {
   if (!q.get('s')) return null;
   const v = parseInt(q.get('v'), 10) || 1;
   if (v > VERSION) return { tooNew: true, version: v };
-  return { version: v, style: q.get('style'), theme: q.get('theme'), size: q.get('size'), seed: q.get('s'), rerolls: q.get('r') || {} };
+  return { version: v, style: q.get('style'), theme: q.get('theme'), size: q.get('size'), location: q.get('loc') || 'any', economy: q.get('econ') || 'any', seed: q.get('s'), rerolls: q.get('r') || {} };
 }
 
 // Roll one part of a town again; the rest stays as it was. Parts that hang on it follow it: a new place to sit can

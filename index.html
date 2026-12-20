@@ -22,7 +22,17 @@
   h2 { margin: 0 0 12px; padding-bottom: 6px; font-family: var(--font-display); font-weight: 400; font-size: 24px; color: var(--heading); border-bottom: var(--stroke-section) solid var(--gold); }
 
   .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 14px; }
-  label.field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+  label.field { position: relative; display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+  select option:disabled { color: var(--muted); }
+  /* a short notice over a dropdown when the economy moved it to a value that fits (shows for a second and a half) */
+  .notice {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; min-height: var(--tap); display: flex; align-items: center; padding: 6px 12px;
+    font-size: 15px; font-weight: 400; line-height: 1.3; color: var(--ink); background: var(--paper); border: 1px solid var(--wine);
+    opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0.2s; pointer-events: none;
+  }
+  .notice.show { opacity: 1; visibility: visible; }
+  .notice span { display: block; }
+  .notice b { color: var(--heading); font-weight: 600; }
   select, input[type=text] {
     width: 100%; height: var(--tap); margin: 0; padding: 0 12px; font: inherit; font-weight: 400; color: var(--ink);
     background: var(--field); border: 1px solid var(--write-in);
@@ -137,7 +147,13 @@
         <label class="field">Theme
           <span class="info-box"><select id="theme" aria-describedby="themeTip"></select><button type="button" class="info" aria-controls="themeTip" aria-expanded="false" aria-label="About Theme">i</button></span></label>
         <label class="field">Size
-          <span class="info-box"><select id="size" aria-describedby="sizeTip"></select><button type="button" class="info" aria-controls="sizeTip" aria-expanded="false" aria-label="About Size">i</button></span></label>
+          <span class="info-box"><select id="size" aria-describedby="sizeTip"></select><button type="button" class="info" aria-controls="sizeTip" aria-expanded="false" aria-label="About Size">i</button></span>
+          <span class="notice" id="sizeNotice" role="status"></span></label>
+        <label class="field">Location
+          <span class="info-box"><select id="location" aria-describedby="locationTip"></select><button type="button" class="info" aria-controls="locationTip" aria-expanded="false" aria-label="About Location">i</button></span>
+          <span class="notice" id="locationNotice" role="status"></span></label>
+        <label class="field">Economy
+          <span class="info-box"><select id="economy" aria-describedby="economyTip"></select><button type="button" class="info" aria-controls="economyTip" aria-expanded="false" aria-label="About Economy">i</button></span></label>
       </div>
     </section>
 
@@ -154,6 +170,8 @@
     <p class="info-tip" id="styleTip" role="tooltip"></p>
     <p class="info-tip" id="themeTip" role="tooltip"></p>
     <p class="info-tip" id="sizeTip" role="tooltip"></p>
+    <p class="info-tip" id="locationTip" role="tooltip"></p>
+    <p class="info-tip" id="economyTip" role="tooltip"></p>
     <p class="info-tip" id="seedTip" role="tooltip">The same seed always builds the same town. Type any word to use it with the settings above, or paste a <b>town code</b> (like T1.hma.low.any.k3x9pq) to rebuild a town exactly, even after the tables grow.</p>
   </aside>
 
@@ -184,7 +202,49 @@ let last = null;
 function fillSelects() {
   $('style').innerHTML = Object.entries(Town.STYLES).map(([k, s]) => `<option value="${k}">${esc(s.label)}</option>`).join('');
   $('theme').innerHTML = Object.entries(Town.THEMES).map(([k, t]) => `<option value="${k}">${esc(t.label)}</option>`).join('');
-  fillSizes();
+  fillSizes(); fillPlaces();
+}
+function fillPlaces() { // locations and economies belong to the style
+  const S = Town.STYLES[$('style').value];
+  for (const [id, table, any] of [['location', S.locations, 'Any location'], ['economy', S.economies, 'Any economy']]) {
+    const keep = $(id).value || 'any';
+    $(id).innerHTML = `<option value="any">${any}</option>` + Object.entries(table).map(([k, x]) => `<option value="${k}">${esc(x.label)}</option>`).join('');
+    $(id).value = table[keep] ? keep : 'any';
+  }
+  constrain(false);
+}
+// A picked economy greys out the locations and sizes it does not fit. If one of those was picked, it moves to the
+// economy's preferred location (or its smallest size), and a notice over the dropdown says so for a second and a half.
+const noticeTimers = {};
+function notice(id, html) {
+  const el = $(id + 'Notice');
+  el.innerHTML = '<span>' + html + '</span>'; el.classList.add('show');
+  clearTimeout(noticeTimers[id]);
+  noticeTimers[id] = setTimeout(() => el.classList.remove('show'), 1500);
+}
+function constrain(tell) {
+  const S = Town.STYLES[$('style').value];
+  const ek = $('economy').value, e = ek === 'any' ? null : S.economies[ek];
+  const order = Object.keys(S.sizes), from = e && e.from ? order.indexOf(e.from) : 0;
+  for (const o of $('location').options) {
+    const off = !!e && o.value !== 'any' && !e.where.includes(o.value);
+    o.disabled = off; o.textContent = S.locations[o.value] ? S.locations[o.value].label + (off ? ` (not with ${e.label})` : '') : o.textContent;
+  }
+  for (const o of $('size').options) {
+    const i = order.indexOf(o.value), off = !!e && i >= 0 && i < from;
+    o.disabled = off; o.textContent = o.textContent.replace(/ \(not with .*\)$/, '') + (off ? ` (not with ${e.label})` : '');
+  }
+  const loc = $('location').value;
+  if (e && loc !== 'any' && !e.where.includes(loc)) {
+    $('location').value = e.prefer;
+    if (tell) notice('location', `<b>${esc(S.locations[loc].label)}</b> is not available with ${esc(e.label)}, so the location is now <b>${esc(S.locations[e.prefer].label)}</b>.`);
+  }
+  const z = $('size').value;
+  if (e && z !== 'any' && order.indexOf(z) < from) {
+    $('size').value = e.from;
+    if (tell) notice('size', `<b>${esc(S.sizes[z].label)}</b> is not available with ${esc(e.label)}, so the size is now <b>${esc(S.sizes[e.from].label)}</b>.`);
+  }
+  tips();
 }
 function fillSizes() { // sizes belong to the style
   const keep = $('size').value || 'any';
@@ -202,13 +262,31 @@ function tips() {
   $('sizeTip').innerHTML = z === 'any'
     ? 'The seed picks the size, small places more often than big ones, as in the real world.'
     : `<b>${esc(s.sizes[z].label)}.</b> ${esc(s.sizes[z].text)}`;
+  const l = $('location').value, ek = $('economy').value;
+  $('locationTip').innerHTML = l === 'any'
+    ? 'The seed picks where the town sits, from the places that fit its economy. A river or coast brings mills, bridges, quays and fish.'
+    : `<b>${esc(s.locations[l].label)}.</b> ${esc(s.locations[l].text)}`;
+  if (ek === 'any') $('economyTip').innerHTML = 'The seed picks what the town lives on, from what fits where it sits.';
+  else {
+    const e = s.economies[ek];
+    const where = e.where.map(k => s.locations[k].label.toLowerCase()).join(', ');
+    $('economyTip').innerHTML = `<b>${esc(e.label)}.</b> ${esc(e.text)} Fits: ${esc(where)}${e.from ? `; ${esc(s.sizes[e.from].label.toLowerCase())} and bigger` : ''}. Places that do not fit are greyed out.`;
+  }
 }
-$('style').addEventListener('change', () => { fillSizes(); tips(); });
+$('style').addEventListener('change', () => { fillSizes(); fillPlaces(); });
+$('economy').addEventListener('change', () => constrain(true));
+$('location').addEventListener('change', tips);
 $('theme').addEventListener('change', tips);
 $('size').addEventListener('change', tips);
 
-function readParams(seed) { return { style: $('style').value, theme: $('theme').value, size: $('size').value, seed }; }
-function applyParams(p) { $('style').value = p.style; fillSizes(); $('theme').value = p.theme; $('size').value = p.size; tips(); }
+function readParams(seed) {
+  return { style: $('style').value, theme: $('theme').value, size: $('size').value, location: $('location').value, economy: $('economy').value, seed };
+}
+function applyParams(p) {
+  $('style').value = p.style; fillSizes(); fillPlaces();
+  $('theme').value = p.theme; $('size').value = p.size; $('location').value = p.location; $('economy').value = p.economy;
+  constrain(false);
+}
 
 // ---------- links and seeds ----------
 let ownHash = '';
@@ -250,8 +328,8 @@ function render() {
   let h = `<div class="res-head"><div class="res-name"><h2 class="res-title">${esc(o.name)}</h2>${rerollLink('name', 'the name')}</div>
     <p class="meta">${esc(o.size.label)} &middot; about ${fmt(o.population)} people in ${fmt(o.households)} households &middot; ${esc(o.styleLabel)}, ${esc(o.themeLabel)}</p></div>`;
   h += `<div class="facts">
-    <p><span><b>Where</b> ${esc(o.location.label)}. ${esc(o.location.text)}</span>${rerollLink('where', 'where it sits (buildings that need a river or coast follow)')}</p>
-    <p><span><b>Lives on</b> ${esc(o.economy.label)}. ${esc(o.economy.text)}</span>${rerollLink('economy', 'what it lives on (its trades follow)')}</p>
+    <p><span><b>Where</b> ${esc(o.location.label)}. ${esc(o.location.text)}</span>${o.p.location === 'any' ? rerollLink('where', 'where it sits (buildings that need a river or coast follow)') : ''}</p>
+    <p><span><b>Lives on</b> ${esc(o.economy.label)}. ${esc(o.economy.text)}</span>${o.p.economy === 'any' ? rerollLink('economy', 'what it lives on (its trades follow)') : ''}</p>
     <p><span><b>Held by</b> ${esc(o.lordship.label)}. ${esc(o.lordship.text)}</span>${rerollLink('lordship', 'who holds it')}</p>
     <p><span><b>Magic</b> ${esc(o.magic)}</span></p></div>`;
 

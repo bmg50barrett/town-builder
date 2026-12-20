@@ -70,6 +70,26 @@ for (let i = 0; i < 40; i++) {
     }
   }
 }
+// picked location and economy: used, a misfit moves to the economy's preferred place or smallest size, codes rebuild
+{
+  const S = Town.STYLES.hma, order = Object.keys(S.sizes);
+  for (const loc of ['any', ...Object.keys(S.locations)]) for (const econ of ['any', ...Object.keys(S.economies)]) for (const size of ['any', ...order]) {
+    for (let i = 0; i < 3; i++) {
+      const o = Town.build({ seed: `pk${i}`, location: loc, economy: econ, size });
+      const e = econ === 'any' ? null : S.economies[econ];
+      const wantLoc = loc === 'any' ? null : (e && !e.where.includes(loc) ? e.prefer : loc);
+      if (wantLoc && o.location.key !== wantLoc) fail(`${o.code}: location ${o.location.key}, wanted ${wantLoc}`);
+      if (e && o.economy.key !== econ) fail(`${o.code}: economy not used`);
+      if (!S.economies[o.economy.key].where.includes(o.location.key)) fail(`${o.code}: ${o.economy.key} does not fit ${o.location.key}`);
+      const from = S.economies[o.economy.key].from;
+      if (from && order.indexOf(o.size.key) < order.indexOf(from)) fail(`${o.code}: ${o.economy.key} in a ${o.size.key}`);
+      if (Town.markdown(Town.build(Town.parseCode(o.code))) !== Town.markdown(o)) fail(`${o.code}: the code does not rebuild`);
+      if (Town.markdown(Town.build(Town.parseLink(o.link))) !== Town.markdown(o)) fail(`${o.link}: the link does not rebuild`);
+    }
+  }
+  for (const [k, e] of Object.entries(S.economies)) if (!e.where.includes(e.prefer)) fail(`${k}: its preferred location is not one it fits`);
+}
+
 const tilde = Town.build({ seed: 'a~b1' });
 if (Town.markdown(Town.build(Town.parseCode(tilde.code))) !== Town.markdown(tilde)) fail('a seed with a ~ did not survive the code');
 
