@@ -21,10 +21,12 @@
 (function (root) {
 'use strict';
 
-const VERSION = 2; // the newest generator version
+const VERSION = 3; // the newest generator version
 // Version history (each one keeps building its old towns exactly):
 // 1 (2026-12-20): first release.
 // 2 (2026-12-20): varied details for Where, Lives on, Held by and Magic (DETAILS tables, MAGIC lists).
+// 3 (2026-12-20): 30 Where lines per location, geography only, naming the place by its size (HMA_WHERE_V3);
+//   the People rows add up to the population exactly, and the notes drop "about".
 
 // ---------- seeded randomness ----------
 function hashStr(str) { // string -> 32-bit seed (xmur3)
@@ -71,11 +73,11 @@ const GROUPS = {
 // ================================================================================================================
 // Sizes, smallest first. A building's `at` lists one value per size in this order (see `count` below).
 const HMA_SIZES = {
-  hamlet: { label: 'Hamlet', pop: [20, 100], weight: 20, text: 'A cluster of farms with no church of its own.' },
-  village: { label: 'Village', pop: [100, 600], weight: 35, text: 'A farming village round its church and the lord\'s manor.' },
-  smalltown: { label: 'Small town', pop: [600, 2000], weight: 25, text: 'A market town with a charter, a weekly market and its own trades.' },
-  largetown: { label: 'Large town', pop: [2000, 8000], weight: 13, text: 'A busy borough with guilds, several parishes and trade from afar.' },
-  city: { label: 'City', pop: [8000, 25000], weight: 7, text: 'One of the great towns of the realm: walls, a castle, many churches and every trade.' }
+  hamlet: { word: 'hamlet', label: 'Hamlet', pop: [20, 100], weight: 20, text: 'A cluster of farms with no church of its own.' },
+  village: { word: 'village', label: 'Village', pop: [100, 600], weight: 35, text: 'A farming village round its church and the lord\'s manor.' },
+  smalltown: { word: 'town', label: 'Small town', pop: [600, 2000], weight: 25, text: 'A market town with a charter, a weekly market and its own trades.' },
+  largetown: { word: 'town', label: 'Large town', pop: [2000, 8000], weight: 13, text: 'A busy borough with guilds, several parishes and trade from afar.' },
+  city: { word: 'city', label: 'City', pop: [8000, 25000], weight: 7, text: 'One of the great towns of the realm: walls, a castle, many churches and every trade.' }
 };
 
 // Where the settlement sits. tags feed the building rules (needs / not).
@@ -190,6 +192,203 @@ const HMA_DETAILS = {
     free_city: ['It bought its freedom: a mayor and council of the leading merchants rule it, under the king.',
       'Its council of merchants answers to no lord but the king, and the king needs their loans.']
   }
+};
+
+// Where it sits, version 3 on: 30 lines per location, reviewed by Nick (2026-12-20). Only the land, water and layout of the
+// place. {size} is the settlement word (hamlet, village, town, city); a line's first letter is always a capital.
+const HMA_WHERE_V3 = {
+  river: [
+    { label: "On the bank of a river", text: "The {size} stands over the riverbank, the docks pushing out into the rushing water." },
+    { label: "On both banks of a river", text: "The {size}'s buildings crowd both sides of a narrow, fast stretch of river: easy to cross by the bridge, hazardous by boat.", force: ["bridge"] },
+    { label: "At a river ford", text: "The {size} grew up at the one place for miles where carts can wade across the shallow crossing.", only: "small" },
+    { label: "In a river bend", text: "The river loops round the {size} on three sides, a moat the {size} never had to dig." },
+    { label: "Where two rivers meet", text: "The {size} sits on a tongue of land where a small river joins a greater one." },
+    { label: "On a river", text: "The {size} rises on a low bluff above the water-logged meadows, safe from all but the worst floods." },
+    { label: "On a river island", text: "The {size}'s oldest streets lead to ancient stone bridges that join the island to both banks.", only: "big", force: ["bridge"] },
+    { label: "On a river", text: "A low-lying {size} whose meadows flood every spring and leave rich silt behind." },
+    { label: "On a slow river", text: "The river here is wide, brown and lazy, and barges are poled up the river to the {size}'s wharves." },
+    { label: "On a river", text: "The river drops over a run of shallow falls beside the {size}, and the water is never still." },
+    { label: "At the head of the barges", text: "Boats can come up the river no farther than the {size}; above the {size} the river turns shallow and rocky.", only: "big" },
+    { label: "On a river", text: "The {size} huddles behind an earthen flood bank, lower than the river in spring." },
+    { label: "On a wide river", text: "The river is wide and deep here, with no bridge or ford for miles in either direction.", only: "small", ban: ["bridge", "ford"] },
+    { label: "On a river", text: "The houses back onto the water, and every house has steps down to a boat." },
+    { label: "Below a weir", text: "A great weir spans the river above the {size}, and the water runs white below the weir." },
+    { label: "On a river cliff", text: "The {size} perches on a red sandstone cliff above a deep, slow pool." },
+    { label: "In a river gorge", text: "The river cuts a deep gorge here, and the {size} clings to both sides of the gorge.", only: "big", force: ["bridge"] },
+    { label: "Among river islets", text: "Below the {size} the river splits around a string of willow-covered islets." },
+    { label: "On a marshy river", text: "The river spreads into reed beds here, and the {size} sits on the only dry ground." },
+    { label: "On a river", text: "A stone bridge older than anyone can remember carries the road over the river and into the {size}.", force: ["bridge"] },
+    { label: "By a river wharf", text: "The river banks below the {size} are faced with stone to form a long wharf.", only: "big" },
+    { label: "On a winding river", text: "The river winds so much near the {size} that a boat travels three miles to go one." },
+    { label: "On a river", text: "Willows line the river banks, and their roots hold the soft earth together.", only: "small" },
+    { label: "On a clear river", text: "The river runs fast and clear over gravel beds, cold even in summer.", only: "small" },
+    { label: "At a river ford", text: "A paved ford crosses the river at low water; at high water the ford disappears completely.", only: "small", force: ["ford"] },
+    { label: "On a river", text: "A steep, wooded bank rises on the far side of the river, facing the {size}." },
+    { label: "On a river", text: "Mist lies on the river every morning until the sun burns the mist away at noon." },
+    { label: "On a tidal river", text: "The tide reaches this far upriver, and twice a day the boats at the {size} sit on the mud." },
+    { label: "On a narrow river", text: "The river narrows to a deep channel at the {size}, barely wide enough for two boats to pass.", only: "big" },
+    { label: "On a braided river", text: "The river breaks into many channels across a wide gravel plain, shifting course after every flood." }
+  ],
+  coast: [
+    { label: "On the coast", text: "The {size} sits alone on the sandy shore of the sea.", only: "small" },
+    { label: "On the coast", text: "The {size} sits a mile back from the shore, with paths leading down to the docks." },
+    { label: "On the coast", text: "The {size} is nestled between sand dunes on a quiet stretch of beach.", only: "small" },
+    { label: "On a sheltered bay", text: "The {size}'s harbor lies in the crook of a bay, out of the worst of the winter gales.", force: ["harbor"] },
+    { label: "At a river mouth", text: "The {size} sits where a river meets the sea, and the quays are busy with river barges and seagoing ships alike.", tags: ["river"] },
+    { label: "On the cliffs", text: "The {size} clings to the top of high cliffs, and a steep stair cut in the rock leads down to the boats." },
+    { label: "In a cove", text: "The {size} is tucked into a narrow cove, with the boats drawn up on the shingle below the cottages.", only: "small" },
+    { label: "On a headland", text: "The {size} stands on a windswept headland, and the church tower is a landmark for ships.", force: ["chapel"] },
+    { label: "On a harbor", text: "A curved stone harbor wall shelters the quays from the open sea.", only: "big", force: ["harbor"] },
+    { label: "On the coast", text: "Every house in the {size} faces away from the sea, turning a blank wall to the wind." },
+    { label: "On a shingle beach", text: "The shore is steep shingle, with no natural harbor for miles.", only: "small", ban: ["harbor"] },
+    { label: "On an estuary", text: "The {size} looks out over wide mudflats that become a sea twice a day.", tags: ["river"] },
+    { label: "On a tidal island", text: "At low tide a causeway joins the {size} to the mainland; at high tide the {size} is an island.", only: "small" },
+    { label: "On the coast", text: "A rocky point juts out beside the {size}, with a beacon fire on the highest rock.", only: "big" },
+    { label: "On a rocky shore", text: "Black rocks guard the shore, and the safe channel in is narrow and winding." },
+    { label: "On the coast", text: "The harbor silts up a little more each year, and the sea draws farther back from the quays.", only: "big", force: ["harbor"] },
+    { label: "On a salt marsh", text: "The {size} sits on a low island in the salt marsh, linked to the land by a raised track." },
+    { label: "Behind sandbanks", text: "Sandbanks shift offshore with every storm, and the channel is never the same two years running." },
+    { label: "On a sea loch", text: "The {size} sits at the head of a long, deep inlet that runs far inland between hills." },
+    { label: "Among the dunes", text: "Sand blows in from the dunes and piles against the walls of the {size}.", only: "small" },
+    { label: "On a long beach", text: "A beach of white sand runs for miles, and the {size} sits at the one place where boats can land." },
+    { label: "On a deep harbor", text: "A deep natural harbor lies below the {size}, sheltered by two arms of land.", only: "big", force: ["harbor"] },
+    { label: "On the coast", text: "The sea is eating the cliff, and a whole street of the {size} has fallen into the sea within living memory." },
+    { label: "On a lagoon", text: "A long spit of sand shelters a calm lagoon where the {size}'s boats ride at anchor." },
+    { label: "On a rocky shore", text: "Tide pools and wet rocks stretch out from the {size} at low tide." },
+    { label: "Below the cliffs", text: "The {size} shelters at the foot of tall cliffs, out of the wind, with the sea at the doorsteps.", only: "small" },
+    { label: "On a walled harbor", text: "The {size}'s walls run right down into the sea, and a chain can be drawn across the harbor mouth.", only: "big", force: ["harbor", "walls"] },
+    { label: "On a bluff", text: "The {size} stands on a high bluff, with the sea on three sides." },
+    { label: "On the coast", text: "A small stream runs down through the {size} to the beach.", only: "small", tags: ["stream"] },
+    { label: "On the coast", text: "A ruined watchtower stands on the point above the {size}." }
+  ],
+  crossroads: [
+    { label: "At a crossroads", text: "Two old roads meet in the middle of the {size}." },
+    { label: "On an old road", text: "The {size} strings out along a paved road built by a forgotten empire." },
+    { label: "At a crossroads", text: "A stone cross marks where the drovers' road crosses the king's highway." },
+    { label: "At a crossroads", text: "Four roads meet at the {size}'s green." },
+    { label: "On a pilgrim road", text: "A pilgrim road climbs through the {size} toward a distant shrine in the hills." },
+    { label: "On the king's highway", text: "The highway runs straight as an arrow through the {size}.", only: "big" },
+    { label: "At a crossroads", text: "Five roads meet at the {size}, fanning out like the fingers of a hand." },
+    { label: "On a drove road", text: "A broad drove road, churned to mud, runs through the {size}." },
+    { label: "At a road fork", text: "Two roads meet at a sharp angle, leaving a wedge of land where the {size} grew up.", only: "big" },
+    { label: "On a salt road", text: "An old salt road crosses a stream at the {size} by a narrow stone bridge.", tags: ["stream"] },
+    { label: "On an old road", text: "The old paved road is broken and sunken near the {size}, the stones heaved up by tree roots.", only: "small" },
+    { label: "At a crossroads", text: "The crossroads lies just outside the {size}, on a bare rise." },
+    { label: "On a busy road", text: "Roads run out of the {size} in every direction across open country." },
+    { label: "At a road junction", text: "A road from the coast joins the great road to the capital at the {size}.", only: "big" },
+    { label: "On a hollow way", text: "The road has worn so deep near the {size} that the hedges meet overhead.", only: "small" },
+    { label: "At a crossroads", text: "The roads meet in a wide open space that the {size} grew up around." },
+    { label: "On a lonely road", text: "The {size} lies on a lonely stretch of road, far from any other settlement." },
+    { label: "At a crossroads", text: "A ruined milestone from the old empire still gives the distance to a city that no longer exists." },
+    { label: "On a ridgeway", text: "The {size} sits where a road along the ridge meets a road climbing out of the valley." },
+    { label: "At a crossroads", text: "The roads meet on a broad, flat common at the edge of the {size}." },
+    { label: "On a sunken road", text: "The road narrows between steep banks at each end of the {size}." },
+    { label: "By a roadside spring", text: "The {size} stands at the only spring for a day's walk along the road.", only: "small", tags: ["stream"] },
+    { label: "At a crossroads", text: "The crossroads outside the {size} sits in a dark hollow, overhung by old trees.", only: "small" },
+    { label: "On a border road", text: "The road climbs out of the {size} toward the border hills.", only: "big" },
+    { label: "At a crossroads", text: "A small wayside chapel stands at the junction." },
+    { label: "On a busy road", text: "The road is the {size}'s main street, and the houses lean over the road so close they nearly touch.", only: "big" },
+    { label: "At a crossroads", text: "The roads cross on a bare heath, and the {size} is the only shelter for miles." },
+    { label: "On a causeway road", text: "Raised causeways carry the roads across wet ground into the {size}." },
+    { label: "At a crossroads", text: "Every road out of the {size} passes through a cutting in a low ridge." },
+    { label: "At a hub of roads", text: "Roads come into the {size} from every farm and village around, like the spokes of a wheel." }
+  ],
+  hills: [
+    { label: "In hill country", text: "The {size} sits in a sheltered valley among hills and moorland." },
+    { label: "On a hilltop", text: "The {size} crowns a steep hill and can be seen for miles." },
+    { label: "On a hillside", text: "The houses climb the slope in terraces, and every street in the {size} is a stair." },
+    { label: "In a high valley", text: "The {size} lies at the head of a narrow valley and is cut off when the winter snows come." },
+    { label: "Below a mountain pass", text: "The {size} sits at the foot of a high mountain pass, where the road starts to climb.", tags: ["road"] },
+    { label: "On a ridge", text: "The {size} strings out along a narrow ridge, with steep drops on both sides." },
+    { label: "In a dale", text: "The {size} lies in a green dale, with stone walls climbing the fellsides behind." },
+    { label: "Below an old hillfort", text: "The grass-grown ramparts of a hillfort older than memory loom above the {size}." },
+    { label: "On the moors", text: "The {size} stands alone on the high moor, the houses low and built of grey stone against the wind.", only: "small" },
+    { label: "By a hill stream", text: "A fast stream tumbles down through the middle of the {size} under a dozen little bridges.", tags: ["stream"] },
+    { label: "In hill country", text: "Quarried stone is everywhere in the {size}: in the walls, the roofs, even the field boundaries." },
+    { label: "On a spur", text: "The {size} sits on a spur of rock above two valleys, a natural fortress." },
+    { label: "Below a crag", text: "A great crag hangs over the {size}, and fallen boulders lie in the fields below." },
+    { label: "In hill country", text: "The fields around the {size} are small and stony, cleared by hand over a hundred years.", only: "small" },
+    { label: "In a steep valley", text: "The valley is so steep that the sun leaves the {size} by midafternoon." },
+    { label: "On a hill", text: "The {size} spills down a steep slope from the summit of a hill.", only: "big" },
+    { label: "In the foothills", text: "The {size} lies where the farmland ends and the hills begin." },
+    { label: "Below high pastures", text: "High summer pastures rise above the {size}, bare of trees.", only: "small" },
+    { label: "By a hill lake", text: "The {size} sits on the shore of a cold, deep lake in the hills.", tags: ["stream"] },
+    { label: "In a gorge", text: "A road squeezes through a gorge beside the {size}.", tags: ["road"] },
+    { label: "In hill country", text: "Mist rolls down from the tops most mornings, and the {size} disappears in the mist." },
+    { label: "On a steep slope", text: "The {size} is built on a slope so steep that the lowest roofs are level with the highest doorsteps.", only: "small" },
+    { label: "In hill country", text: "Old mine shafts dot the hills around the {size}. Some are sealed, some are not." },
+    { label: "By a waterfall", text: "A waterfall drops beside the {size}, and the roar of the falls is never quiet.", tags: ["stream"] },
+    { label: "On a high plateau", text: "The {size} sits on a high, flat plateau where the wind never stops." },
+    { label: "In hill country", text: "Stone circles and burial cairns crown the hills around the {size}." },
+    { label: "In a sheltered combe", text: "The {size} hides in a deep, wooded combe, invisible from the hills above.", only: "small" },
+    { label: "Under the mountains", text: "Snowy peaks rise behind the {size}, and the meltwater runs past every spring." },
+    { label: "In hill country", text: "Hill farms are scattered for miles across the lower slopes around the {size}.", only: "small" },
+    { label: "On a terraced hillside", text: "The slopes around the {size} are cut into terraced fields, the work of generations." }
+  ],
+  forest: [
+    { label: "At the forest edge", text: "The {size}'s fields were cut from the edge of a great forest, and the forest creeps back every year." },
+    { label: "In a forest clearing", text: "The {size} sits in a wide clearing, the trees pressing in on every side." },
+    { label: "At the forest edge", text: "The great forest begins at the last field of the {size}." },
+    { label: "Deep in the woods", text: "Old woodland walls the {size} in; the only ways out are a cart track and the charcoal burners' paths.", only: "small" },
+    { label: "At the forest edge", text: "The {size} is built almost entirely of timber from the surrounding woods." },
+    { label: "In an assart", text: "The newest fields are still full of stumps, cleared from the forest within living memory.", only: "small" },
+    { label: "In oak woods", text: "Oak and beech woods surround the {size}, the ground thick with acorns in autumn." },
+    { label: "Beside a great oak", text: "A huge old oak, older than the {size}, stands on the green.", only: "small" },
+    { label: "In a forest valley", text: "A stream runs through a wooded valley, and the {size} follows the stream.", tags: ["stream"] },
+    { label: "In thick woods", text: "Dense thickets of holly and bramble fill the woods around the {size}." },
+    { label: "On a forest road", text: "A narrow road runs through miles of forest to reach the {size}.", tags: ["road"] },
+    { label: "At the forest edge", text: "The forest edge around the {size} is ragged with scrub and young trees." },
+    { label: "In a beech wood", text: "Tall beeches surround the {size}, and in autumn the whole place turns gold.", only: "small" },
+    { label: "By forest glades", text: "Open glades and wide rides cut through the woods near the {size}." },
+    { label: "In the greenwood", text: "The deep woods beyond the {size} are dark, tangled and trackless.", only: "small" },
+    { label: "At the forest edge", text: "The forest is slowly being cleared, and every year the trees stand a little farther from the {size}.", only: "big" },
+    { label: "Below a wooded ridge", text: "A wooded ridge rises behind the {size}, with a cave near the top.", only: "small" },
+    { label: "At the forest edge", text: "Deer paths lead out of the woods right up to the gardens of the {size}." },
+    { label: "By the wildwood", text: "Beyond the managed woods lies ancient wildwood, untouched by any axe." },
+    { label: "In oak woods", text: "Oak woods surround the {size}, heavy and dark in summer.", only: "big" },
+    { label: "In a pine forest", text: "Dark pines surround the {size}, and the air smells of resin." },
+    { label: "In the woods", text: "Tall trees grow right up to the walls of the church.", only: "small", force: ["chapel"] },
+    { label: "In coppiced woods", text: "The woods around the {size} are cut in turn, each patch every dozen years, for poles and firewood." },
+    { label: "At the forest edge", text: "Wolves still roam the deeper forest around the {size} in hard winters." },
+    { label: "By a forest pool", text: "The {size} sits by a dark pool in the woods, said to have no bottom.", only: "small" },
+    { label: "At the forest edge", text: "A broad ditch and bank separate the fields of the {size} from the forest." },
+    { label: "In an old forest", text: "Huge old trees stand among the houses, left standing when the clearing was made.", only: "small" },
+    { label: "Where forest streams meet", text: "Several forest streams meet at the {size}.", only: "big", tags: ["stream"] },
+    { label: "In the woods", text: "Paths lead off into the woods in every direction from the {size}.", only: "small" },
+    { label: "At the forest edge", text: "The forest floor around the {size} lies deep in dry needles and leaves." }
+  ],
+  farmland: [
+    { label: "In open farmland", text: "The {size} lies in rolling, well-tilled country." },
+    { label: "In open farmland", text: "The fields around the {size} run out flat to the horizon, broken only by hedges and a few lone oaks." },
+    { label: "In a fertile vale", text: "The {size} lies in a broad green vale with the richest soil in the shire." },
+    { label: "In open farmland", text: "The {size} sits on a low rise above the fields, the church tower the tallest thing for miles.", force: ["chapel"] },
+    { label: "On the edge of the fens", text: "Dry fields lie on one side of the {size}, reed beds and marsh on the other." },
+    { label: "In open farmland", text: "The open fields are striped with hundreds of narrow strips of plough land." },
+    { label: "On a gentle slope", text: "The fields slope gently south, and the harvest around the {size} is always early." },
+    { label: "On a windy plain", text: "Low rises dot the flat country around the {size}, each one catching the wind." },
+    { label: "In open farmland", text: "Wide fields stretch away from the {size} in every direction.", only: "small" },
+    { label: "On a chalk down", text: "The {size} sits under the bare chalk downs, where the sheep graze above the plough land." },
+    { label: "In open farmland", text: "A wide, open common lies at the edge of the {size}.", only: "small" },
+    { label: "In a wide valley", text: "The {size} lies on the floor of a wide, gentle valley, with fields running up both sides." },
+    { label: "In open farmland", text: "Hedgerows divide the fields, full of blackberries and birds." },
+    { label: "By a village pond", text: "A large pond lies in the middle of the green.", only: "small" },
+    { label: "In open farmland", text: "The ruins of a villa from the old empire lie in a field outside the {size}." },
+    { label: "On a plain", text: "The {size} sits on a wide plain, under a huge sky." },
+    { label: "In rich farmland", text: "The soil around the {size} is deep, dark and heavy." },
+    { label: "In open farmland", text: "A ditch and bank run along the parish boundary beside the {size}.", only: "small" },
+    { label: "On a heath edge", text: "Good fields lie on one side of the {size} and poor heathland on the other." },
+    { label: "On sandy soil", text: "The light, sandy soil around the {size} drains quickly after rain.", only: "big" },
+    { label: "In open farmland", text: "Larks sing over the fields that roll away from the {size}.", only: "small" },
+    { label: "On a fertile plain", text: "The {size} stands at the center of a wide, fertile plain.", only: "big" },
+    { label: "By a spring", text: "The {size} grew up around a spring that never runs dry, even in the worst summers.", tags: ["stream"] },
+    { label: "In open farmland", text: "The fields come right up to the houses, and there is mud on every doorstep.", only: "small" },
+    { label: "In a broad vale", text: "A slow stream winds through water meadows below the {size}.", tags: ["stream"] },
+    { label: "In open farmland", text: "Orchards cover the sheltered south side of the {size}." },
+    { label: "In open farmland", text: "Old burial mounds dot the fields, ploughed around for a thousand years." },
+    { label: "On a rise", text: "The {size} sits on a low hill in flat country, and the floods have never reached the church.", force: ["chapel"] },
+    { label: "Among low hills", text: "Low, rolling hills break up the fields around the {size}." },
+    { label: "In a hollow", text: "The {size} sits in a shallow hollow, sheltered from the wind.", only: "small" }
+  ]
 };
 
 // Who holds it. `sizes` lists where it can come up; `force` makes buildings certain.
@@ -368,7 +567,7 @@ const STYLES = {
     label: 'High Middle Ages', years: 'c. 1000 to 1300',
     text: 'Feudal Europe at its height: manors and open fields, new chartered towns, stone castles and churches, guilds and fairs.',
     sizes: HMA_SIZES, locations: HMA_LOCATIONS, locationWeights: HMA_LOCATION_WEIGHTS, economies: HMA_ECONOMIES, lordships: HMA_LORDSHIPS,
-    buildings: HMA_BUILDINGS, names: HMA_NAMES, details: HMA_DETAILS, people: HMA_PEOPLE, household: 4.5
+    buildings: HMA_BUILDINGS, names: HMA_NAMES, details: HMA_DETAILS, whereV3: HMA_WHERE_V3, people: HMA_PEOPLE, household: 4.5
   }
 };
 
@@ -465,6 +664,7 @@ function count(b, ctx) {
   if (b.not && b.not.some((t) => ctx.tags.has(t))) return 0;
   if (b.with && !b.with.some((id) => ctx.built[id])) return 0;
   if (b.unless && ctx.built[b.unless]) return 0;
+  if (ctx.ban.has(b.id)) return 0;
   const rnd = ctx.stream('b:' + b.id, b.group);
   let n = 0;
   const a = b.at && b.at[ctx.sizeIndex];
@@ -537,7 +737,14 @@ function people(ctx) {
   const table = ctx.sizeIndex <= 1 ? ctx.style.people.rural : ctx.style.people.town;
   const shares = table.map(([label, w]) => [label, w * (0.8 + 0.4 * rnd())]);
   const total = shares.reduce((t, s) => t + s[1], 0);
-  return shares.map(([label, w]) => ({ label, count: Math.round(ctx.population * w / total) })).filter((x) => x.count > 0);
+  if (ctx.v < 3) return shares.map(([label, w]) => ({ label, count: Math.round(ctx.population * w / total) })).filter((x) => x.count > 0);
+  // version 3 on: the rows add up to the population exactly (largest remainders get the leftover people)
+  const exact = shares.map(([label, w]) => ({ label, x: ctx.population * w / total }));
+  const rows = exact.map((e) => ({ label: e.label, count: Math.floor(e.x) }));
+  let left = ctx.population - rows.reduce((t, x) => t + x.count, 0);
+  const order = exact.map((e, i) => [e.x - Math.floor(e.x), i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  for (let k = 0; left > 0; k++, left--) rows[order[k % order.length][1]].count++;
+  return rows.filter((x) => x.count > 0);
 }
 
 function townName(ctx) {
@@ -588,7 +795,12 @@ function build(opts = {}) {
     const ok = (list || []).filter((d) => !d.only || d.only === (big ? 'big' : 'small'));
     return p.v >= 2 && ok.length ? pick(stream(p.seed, part('detail:' + key, key)), ok) : null;
   };
-  const whereDetail = detail('where', style.details && style.details.where[locationKey]) || { label: location.label, text: location.text };
+  const whereList = p.v >= 3 && style.whereV3 ? style.whereV3[locationKey] : style.details && style.details.where[locationKey];
+  let whereDetail = detail('where', whereList) || { label: location.label, text: location.text };
+  if (whereDetail.text.includes('{size}')) { // name the place by its size: "The village sits..."
+    const t = whereDetail.text.split('{size}').join(size.word || size.label.toLowerCase());
+    whereDetail = Object.assign({}, whereDetail, { text: t[0].toUpperCase() + t.slice(1) });
+  }
   for (const t of whereDetail.tags || []) tags.add(t);
   if (big || lr() < 0.4) tags.add('road');
   if (!tags.has('river') && lr() < 0.5) tags.add('stream');
@@ -606,7 +818,7 @@ function build(opts = {}) {
 
   const ctx = {
     v: p.v, seed: p.seed, style, sizeKey, sizeIndex, sizeOrder, population, households, locationKey, nameLocationKey, tags,
-    names: style.names, built: {}, force: new Set(whereDetail.force || []), stream: (key, name) => stream(p.seed, part(key, name))
+    names: style.names, built: {}, force: new Set(whereDetail.force || []), ban: new Set(whereDetail.ban || []), stream: (key, name) => stream(p.seed, part(key, name))
   };
   const used = {};
   ctx.takeName = (kind, list) => { // a fresh name each time, until the list runs out
@@ -704,13 +916,14 @@ function reroll(o, part) {
 
 // ---------- the town as notes ----------
 function markdown(o, url) {
-  const lines = [`# ${o.name}`, '', `*${o.size.label} of about ${o.population.toLocaleString('en-US')} people (${o.households.toLocaleString('en-US')} households). ${o.styleLabel}, ${o.themeLabel}.*`, ''];
+  const about = o.version >= 3 ? '' : 'about ';
+  const lines = [`# ${o.name}`, '', `*${o.size.label} of ${about}${o.population.toLocaleString('en-US')} people (${o.households.toLocaleString('en-US')} households). ${o.styleLabel}, ${o.themeLabel}.*`, ''];
   lines.push(`- **Where:** ${o.location.label}. ${o.location.text}`);
   lines.push(`- **Lives on:** ${o.economy.label}. ${o.economy.text}`);
   lines.push(`- **Held by:** ${o.lordship.label}. ${o.lordship.text}`);
   lines.push(`- **Magic:** ${o.magic}`, '');
   lines.push('## People', '');
-  for (const x of o.people) lines.push(`- ${x.label}: about ${x.count.toLocaleString('en-US')}`);
+  for (const x of o.people) lines.push(`- ${x.label}: ${about}${x.count.toLocaleString('en-US')}`);
   for (const g of o.groups) {
     lines.push('', `## ${g.label}`, '');
     for (const i of g.items) {

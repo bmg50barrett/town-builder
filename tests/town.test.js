@@ -46,6 +46,15 @@ for (const style of Object.keys(Town.STYLES)) for (const theme of Object.keys(To
     for (const g of o.groups) for (const it of g.items) if (!(it.count > 0)) fail(`${id}: ${it.id} has count ${it.count}`);
     if (o.size.key !== 'hamlet' && !o.groups.some((g) => g.items.some((it) => /church|chapel|cathedral/i.test(it.name)))) fail(`${id}: a ${o.size.key} with no church`);
     if (['smalltown', 'largetown', 'city'].includes(o.size.key) && !o.groups.some((g) => g.items.some((it) => it.id === 'market'))) fail(`${id}: a town with no market`);
+    // a Where line that names a church, a harbor or a bridge gets one, and one that rules them out has none
+    const has = (re) => o.groups.some((g) => g.items.some((it) => re.test(it.id)));
+    const where = o.location.text;
+    if (/\bchurch\b/.test(where) && !has(/church|chapel|cathedral/)) fail(`${id}: Where names a church the town lacks`);
+    if (/harbor/.test(where) && !/no natural harbor/.test(where) && !has(/harbor/)) fail(`${id}: Where names a harbor the town lacks`);
+    if (/no natural harbor/.test(where) && has(/harbor/)) fail(`${id}: Where rules out a harbor the town has`);
+    if (/by the bridge|stone bridges|stone bridge older/.test(where) && !has(/bridge/)) fail(`${id}: Where names a bridge the town lacks`);
+    if (/no bridge or ford/.test(where) && has(/bridge|ford/)) fail(`${id}: Where rules out a bridge the town has`);
+    if (o.version >= 3 && o.people.reduce((t, x) => t + x.count, 0) !== o.population) fail(`${id}: People rows do not add up to the population`);
     // the same code builds the same town, by code and by link
     if (Town.markdown(Town.build(Town.parseCode(o.code))) !== Town.markdown(o)) fail(`${id}: the code does not rebuild the town`);
     if (Town.markdown(Town.build(Town.parseLink(o.link))) !== Town.markdown(o)) fail(`${id}: the link does not rebuild the town`);

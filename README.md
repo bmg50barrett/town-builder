@@ -36,7 +36,7 @@ Every town has a **town code** like `T1.hma.low.any.k3x9pq`: generator version, 
 - Each part of the town rolls from its own named stream of the seed, so a new building type does not reshuffle everything else.
 - `tests/pinned-towns.json` holds 40 towns from every version. The tests fail if any of them changes. After raising `VERSION`, run `node tests/town.test.js --pin` to add the new version's towns; it never rewrites an older version's.
 
-Versions so far: 1, the first release; 2, varied details for Where, Lives on, Held by and Magic. A version 1 code still shows its old one-line texts.
+Versions so far: 1, the first release; 2, varied details for Where, Lives on, Held by and Magic; 3, thirty geography-only Where lines per location that name the place by its size ("The village sits..."), and People rows that add up to the population exactly. Older codes still show their old texts.
 
 ## Headless use
 

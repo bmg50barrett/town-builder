@@ -329,7 +329,7 @@ const rerollLink = (part, what) => `<button type="button" class="link-btn" data-
 function render() {
   const o = last;
   let h = `<div class="res-head"><div class="res-name"><h2 class="res-title">${esc(o.name)}</h2>${rerollLink('name', 'the name')}</div>
-    <p class="meta">${esc(o.size.label)} &middot; about ${fmt(o.population)} people in ${fmt(o.households)} households &middot; ${esc(o.styleLabel)}, ${esc(o.themeLabel)}</p></div>`;
+    <p class="meta">${esc(o.size.label)} &middot; ${fmt(o.people.reduce((t, x) => t + x.count, 0))} people in ${fmt(o.households)} households &middot; ${esc(o.styleLabel)}, ${esc(o.themeLabel)}</p></div>`;
   h += `<div class="facts">
     <p><span><b>Where</b> ${esc(o.location.label)}. ${esc(o.location.text)}</span>${o.p.location === 'any' || o.version >= 2 ? rerollLink('where', 'where it sits (buildings that need a river or coast follow)') : ''}</p>
     <p><span><b>Lives on</b> ${esc(o.economy.label)}. ${esc(o.economy.text)}</span>${o.p.economy === 'any' || o.version >= 2 ? rerollLink('economy', 'what it lives on (its trades follow)') : ''}</p>
