@@ -95,6 +95,10 @@
   .empty-sheet { margin: auto; max-width: 460px; text-align: center; font-family: var(--font-fell); font-style: italic; color: var(--muted); }
   .res-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px 16px; padding-bottom: 8px; border-bottom: var(--stroke-section) solid var(--gold); }
   .res-name { display: flex; align-items: baseline; gap: 14px; }
+  /* the chit beside the name of a unique town (an economy that does not fit where it sits) */
+  .chit { align-self: center; display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 3px; font-family: var(--font-text); font-size: 15px;
+    font-variant: small-caps; letter-spacing: 0.02em; color: var(--on-fill); background: var(--fill); border: 1px solid var(--gold); white-space: nowrap; }
+  .chit::before { content: '\25C6'; font-size: 9px; color: var(--gold); }
   .res-title { margin: 0; padding: 0; border: 0; font-family: var(--font-display); font-weight: 400; font-size: 30px; line-height: 1.1; color: var(--heading); }
   .meta { margin: 0; font-family: var(--font-fell); font-style: italic; color: var(--muted); }
 
@@ -328,7 +332,7 @@ const rerollLink = (part, what) => `<button type="button" class="link-btn" data-
 
 function render() {
   const o = last;
-  let h = `<div class="res-head"><div class="res-name"><h2 class="res-title">${esc(o.name)}</h2>${rerollLink('name', 'the name')}</div>
+  let h = `<div class="res-head"><div class="res-name"><h2 class="res-title">${esc(o.name)}</h2>${o.unique ? `<span class="chit" title="A unique place: ${esc(o.economy.label.toLowerCase())} does not usually go with ${esc(o.location.label.toLowerCase())}">Unique</span>` : ''}${rerollLink('name', 'the name')}</div>
     <p class="meta">${esc(o.size.label)} &middot; ${fmt(o.people.reduce((t, x) => t + x.count, 0))} people in ${fmt(o.households)} households &middot; ${esc(o.styleLabel)}, ${esc(o.themeLabel)}</p></div>`;
   h += `<div class="facts">
     <p><span><b>Where</b> ${esc(o.location.label)}. ${esc(o.location.text)}</span>${o.p.location === 'any' || o.version >= 2 ? rerollLink('where', 'where it sits (buildings that need a river or coast follow)') : ''}</p>
