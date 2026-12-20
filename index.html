@@ -24,11 +24,12 @@
   .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 14px; }
   label.field { position: relative; display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
   select option:disabled { color: var(--muted); }
-  /* a short notice over a dropdown when the economy moved it to a value that fits (shows for a second and a half) */
+  /* a short notice to the right of a dropdown when the economy moved it to a value that fits (shows for three seconds,
+     then fades); on a narrow screen, where nothing is to the right, it sits over the dropdown instead */
   .notice {
-    position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; min-height: var(--tap); display: flex; align-items: center; padding: 6px 12px;
+    position: absolute; left: calc(100% + 16px); bottom: 0; z-index: 20; width: 300px; min-height: var(--tap); display: flex; align-items: center; padding: 6px 12px;
     font-size: 15px; font-weight: 400; line-height: 1.3; color: var(--ink); background: var(--paper); border: 1px solid var(--wine);
-    opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0.2s; pointer-events: none;
+    opacity: 0; visibility: hidden; transition: opacity 0.6s, visibility 0.6s; pointer-events: none;
   }
   .notice.show { opacity: 1; visibility: visible; }
   .notice span { display: block; }
@@ -108,6 +109,7 @@
   .controls .roll { margin-left: auto; }
 
   @media (max-width: 900px) {
+    .notice { left: 0; right: 0; width: auto; }
     .app { grid-template-columns: minmax(0, 1fr); }
     .settings { border-right: 0; border-bottom: 1px solid var(--tint); }
     .stage { padding: 16px; }
@@ -214,13 +216,13 @@ function fillPlaces() { // locations and economies belong to the style
   constrain(false);
 }
 // A picked economy greys out the locations and sizes it does not fit. If one of those was picked, it moves to the
-// economy's preferred location (or its smallest size), and a notice over the dropdown says so for a second and a half.
+// economy's preferred location (or its smallest size), and a notice beside the dropdown says so for three seconds.
 const noticeTimers = {};
 function notice(id, html) {
   const el = $(id + 'Notice');
   el.innerHTML = '<span>' + html + '</span>'; el.classList.add('show');
   clearTimeout(noticeTimers[id]);
-  noticeTimers[id] = setTimeout(() => el.classList.remove('show'), 1500);
+  noticeTimers[id] = setTimeout(() => el.classList.remove('show'), 3000);
 }
 function constrain(tell) {
   const S = Town.STYLES[$('style').value];
