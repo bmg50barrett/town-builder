@@ -721,6 +721,8 @@ function describe(b, n, ctx) {
     for (let i = 0; i < shown; i++) item.names.push(ctx.takeName(b.named, list));
   }
   if (b.group === 'uncanny') item.uncanny = true;
+  // in a unique town, the places that come from the misfit economy (fishing boats in the hills) are marked
+  if (ctx.unique && b.needs && b.needs.some((t) => ctx.economyTags.includes(t) && !ctx.locationTags.includes(t))) item.unique = true;
   return item;
 }
 
@@ -856,6 +858,7 @@ function build(opts = {}) {
 
   const ctx = {
     v: p.v, seed: p.seed, style, sizeKey, sizeIndex, sizeOrder, population, households, locationKey, nameLocationKey, tags,
+    unique, economyTags: economy.tags, locationTags: location.tags,
     names: style.names, built: {}, force: new Set(whereDetail.force || []), ban: new Set(whereDetail.ban || []), stream: (key, name) => stream(p.seed, part(key, name))
   };
   const used = {};

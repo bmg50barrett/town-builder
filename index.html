@@ -99,6 +99,8 @@
   .chit { align-self: center; display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 3px; font-family: var(--font-text); font-size: 15px;
     font-variant: small-caps; letter-spacing: 0.02em; color: var(--on-fill); background: var(--fill); border: 1px solid var(--gold); white-space: nowrap; }
   .chit::before { content: '\25C6'; font-size: 9px; color: var(--gold); }
+  .chit.small { margin-left: 8px; padding: 0 6px 1px; font-size: 13px; gap: 4px; vertical-align: 1px; }
+  .chit.small::before { font-size: 7px; }
   .res-title { margin: 0; padding: 0; border: 0; font-family: var(--font-display); font-weight: 400; font-size: 30px; line-height: 1.1; color: var(--heading); }
   .meta { margin: 0; font-family: var(--font-fell); font-style: italic; color: var(--muted); }
 
@@ -328,6 +330,7 @@ function copyCode() { navigator.clipboard.writeText(last.code).then(() => flash(
 function copyMarkdown() { navigator.clipboard.writeText(Town.markdown(last, location.href)).then(() => flash('copy', 'Copied', 'Copy for Obsidian')); }
 
 // ---------- output ----------
+const smallChit = (what) => `<span class="chit small" title="Unique to this town: ${esc(what)}">Unique</span>`;
 const rerollLink = (part, what) => `<button type="button" class="link-btn" data-part="${part}" title="Roll ${what} again; the rest of the town stays">Reroll</button>`;
 
 function render() {
@@ -335,8 +338,8 @@ function render() {
   let h = `<div class="res-head"><div class="res-name"><h2 class="res-title">${esc(o.name)}</h2>${o.unique ? `<span class="chit" title="A unique place: ${esc(o.economy.label)} and ${esc(SHORT[o.location.key] || o.location.label)} do not usually go together">Unique</span>` : ''}${rerollLink('name', 'the name')}</div>
     <p class="meta">${esc(o.size.label)} &middot; ${fmt(o.people.reduce((t, x) => t + x.count, 0))} people in ${fmt(o.households)} households &middot; ${esc(o.styleLabel)}, ${esc(o.themeLabel)}</p></div>`;
   h += `<div class="facts">
-    <p><span><b>Where</b> ${esc(o.location.label)}. ${esc(o.location.text)}</span>${o.p.location === 'any' || o.version >= 2 ? rerollLink('where', 'where it sits (buildings that need a river or coast follow)') : ''}</p>
-    <p><span><b>Lives on</b> ${esc(o.economy.label)}. ${esc(o.economy.text)}</span>${o.p.economy === 'any' || o.version >= 2 ? rerollLink('economy', 'what it lives on (its trades follow)') : ''}</p>
+    <p><span><b>Where</b>${o.unique ? smallChit('this economy does not usually go with this place') : ''} ${esc(o.location.label)}. ${esc(o.location.text)}</span>${o.p.location === 'any' || o.version >= 2 ? rerollLink('where', 'where it sits (buildings that need a river or coast follow)') : ''}</p>
+    <p><span><b>Lives on</b>${o.unique ? smallChit('this economy does not usually go with this place') : ''} ${esc(o.economy.label)}. ${esc(o.economy.text)}</span>${o.p.economy === 'any' || o.version >= 2 ? rerollLink('economy', 'what it lives on (its trades follow)') : ''}</p>
     <p><span><b>Held by</b> ${esc(o.lordship.label)}. ${esc(o.lordship.text)}</span>${rerollLink('lordship', 'who holds it')}</p>
     <p><span><b>Magic</b> ${esc(o.magic)}</span>${o.version >= 2 ? rerollLink('magic', 'what magic is like here') : ''}</p></div>`;
 
@@ -351,7 +354,7 @@ function render() {
     h += `<h3>${esc(g.label)} <span class="sub">${g.key === 'uncanny' ? 'from the theme' : total ? fmt(total) + ' in all' : ''}</span>${rerollLink(key, 'this group')}</h3><ul class="list">`;
     if (!g.items.length) h += `<li class="none">None here.</li>`;
     for (const i of g.items) {
-      let body = `<span class="name">${esc(i.name)}</span>`;
+      let body = `<span class="name">${esc(i.name)}</span>${i.unique ? smallChit(`${o.economy.label.toLowerCase()} here, though the place does not usually have it`) : ''}`;
       if (i.names && i.names.length) body += ` <span class="names">${i.names.map(esc).join(', ')}${i.count > i.names.length ? ' and others' : ''}</span>`;
       if (i.note) body += `<br><span class="note">${esc(i.note)}</span>`;
       h += `<li${i.uncanny ? ' class="uncanny"' : ''}><span class="num">${i.noCount ? '' : fmt(i.count)}</span><span>${body}</span></li>`;
