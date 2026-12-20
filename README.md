@@ -14,6 +14,8 @@ Pick a **Style** and a **Theme** (and, if you like, a size), then build. Each to
 - **Every building and trade**, grouped: church, lord and law, the land, food and drink, crafts, trade and travel, homes. Small places get the archetypal set (church, manor, mill, smithy, alehouse, open fields, cottages); towns add trades by "support value" (one baker for every 800 or so people, one shoemaker per 150, and so on). Churches, inns, taverns and alehouses get names.
 - **The theme's touches**, listed on their own and marked with a gold diamond.
 
+**Reroll** beside the name, each line of the summary and each group rolls just that part again; the rest of the town stays. Parts that hang on it follow: a new place to sit can bring a bridge or a harbor (and a new trade), a new lord can bring or take away the manor house and its dovecote, a new set of churches can change the relic. The name never changes unless you reroll it.
+
 Visuals (maps, pictures) are planned for later.
 
 ### Styles and themes
@@ -25,7 +27,7 @@ A style is one entry in `STYLES` in `town.js` (sizes, locations, economies, lord
 
 ## Seeds, codes and links
 
-Every town has a **town code** like `T1.hma.low.any.k3x9pq`: generator version, style, theme, size, seed. The page address holds the same, so "Copy town link" and "Copy town code" both rebuild the town exactly. You can also type any word as a seed: it builds with the settings on the page and the newest version.
+Every town has a **town code** like `T1.hma.low.any.k3x9pq`: generator version, style, theme, size, seed. Rerolled parts follow a `~` (`T1.hma.low.any.k3x9pq~food2,name1`). The page address holds the same, so "Copy town link" and "Copy town code" both rebuild the town exactly. You can also type any word as a seed: it builds with the settings on the page and the newest version.
 
 **Shared towns never change.** The code carries the version it was made with, and the generator keeps every old version working:
 
@@ -40,6 +42,7 @@ const Town = require('./town.js');            // or <script src="town.js"></scri
 const o = Town.build({ style: 'hma', theme: 'low', size: 'village', seed: 'riverford' });
 o.name; o.population; o.groups;               // groups: [{ key, label, items: [{ id, name, count, names, note }] }]
 Town.build(Town.parseCode('T1.hma.low.any.k3x9pq'));  // rebuild from a code
+Town.reroll(o, 'food');                       // one part again: name, where, economy, lordship, people, or a group key
 Town.markdown(o);                             // the town as notes
 ```
 

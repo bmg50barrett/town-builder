@@ -51,6 +51,28 @@ for (const style of Object.keys(Town.STYLES)) for (const theme of Object.keys(To
     if (Town.markdown(Town.build(Town.parseLink(o.link))) !== Town.markdown(o)) fail(`${id}: the link does not rebuild the town`);
   }
 }
+// rerolls: one part changes, the other groups stay, and the code and link rebuild the rerolled town
+for (let i = 0; i < 40; i++) {
+  const o = Town.build({ seed: 'rr' + i });
+  for (const part of Town.PARTS) {
+    const r = Town.reroll(Town.reroll(o, part), part);
+    if (Town.markdown(Town.build(Town.parseCode(r.code))) !== Town.markdown(r)) fail(`${r.code}: a reroll code does not rebuild`);
+    if (Town.markdown(Town.build(Town.parseLink(r.link))) !== Town.markdown(r)) fail(`${r.link}: a reroll link does not rebuild`);
+    if (part === 'name' && r.population !== o.population) fail(`${r.code}: rerolling the name changed the town`);
+    if (part !== 'name' && r.name !== o.name) fail(`${r.code}: rerolling ${part} changed the name`);
+    if (Town.GROUPS[part]) {
+      // groups that do not hang on this one stay the same
+      const deps = { lord: ['land', 'uncanny'], religion: ['land', 'uncanny'], craft: [] }[part] || [];
+      for (const g of o.groups) if (g.key !== part && !deps.includes(g.key)) {
+        const same = r.groups.find((x) => x.key === g.key);
+        if (JSON.stringify(same) !== JSON.stringify(g)) fail(`${r.code}: rerolling ${part} changed ${g.key}`);
+      }
+    }
+  }
+}
+const tilde = Town.build({ seed: 'a~b1' });
+if (Town.markdown(Town.build(Town.parseCode(tilde.code))) !== Town.markdown(tilde)) fail('a seed with a ~ did not survive the code');
+
 // codes: seeds with dots and spaces survive, unknown parts fall back, plain seeds build with the newest version
 const odd = Town.build({ seed: 'old mill.road 7' });
 if (Town.parseCode(odd.code).seed !== 'old mill.road 7') fail('a seed with a dot or space did not survive the code');

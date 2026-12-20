@@ -325,13 +325,25 @@ const THEMES = {
 // ================================================================================================================
 // Building a town
 // ================================================================================================================
+// The parts of a town that can be rolled again on their own. A reroll of a part draws that part's streams with a
+// counter added (key~1, key~2...), so a town with no rerolls rolls exactly as before.
+const PARTS = ['name', 'where', 'economy', 'lordship', 'people', ...Object.keys(GROUPS)];
+const NAME_PART = { inn: 'food', church: 'religion', saint: 'lordship' }; // which part's reroll gives new names of each kind
+function cleanRerolls(r) {
+  const out = {};
+  if (typeof r === 'string') r = Object.fromEntries(r.split(',').map((x) => /^([a-z]+)(\d+)$/.exec(x)).filter(Boolean).map((m) => [m[1], m[2]]));
+  for (const part of PARTS) { const n = parseInt(r && r[part], 10); if (n > 0) out[part] = n; }
+  return out;
+}
+const rerollText = (r) => PARTS.filter((k) => r[k]).map((k) => k + r[k]).join(',');
+
 function toParams(opts = {}) {
   const v = Math.max(1, Math.min(VERSION, parseInt(opts.version, 10) || VERSION));
   const style = STYLES[opts.style] ? opts.style : 'hma';
   const theme = THEMES[opts.theme] ? opts.theme : 'low';
   const size = STYLES[style].sizes[opts.size] ? opts.size : 'any';
   const seed = String(opts.seed || '').trim() || newSeed();
-  return { v, style, theme, size, seed };
+  return { v, style, theme, size, seed, rerolls: cleanRerolls(opts.rerolls) };
 }
 
 // How many of a building, from its `at` and `sv` rules.
@@ -340,7 +352,7 @@ function count(b, ctx) {
   if (b.not && b.not.some((t) => ctx.tags.has(t))) return 0;
   if (b.with && !b.with.some((id) => ctx.built[id])) return 0;
   if (b.unless && ctx.built[b.unless]) return 0;
-  const rnd = stream(ctx.seed, 'b:' + b.id);
+  const rnd = ctx.stream('b:' + b.id, b.group);
   let n = 0;
   const a = b.at && b.at[ctx.sizeIndex];
   if (a) {
@@ -370,7 +382,7 @@ function plural(b) {
 }
 
 function describe(b, n, ctx) {
-  const rnd = stream(ctx.seed, 'n:' + b.id);
+  const rnd = ctx.stream('n:' + b.id, b.group);
   const item = { id: b.id, name: n === 1 || b.noCount ? b.name : plural(b), count: n, noCount: !!b.noCount };
   if (b.gates) {
     const gates = { smalltown: [2, 3], largetown: [3, 5], city: [4, 8] }[ctx.sizeKey] || [2, 3];
@@ -388,7 +400,7 @@ function describe(b, n, ctx) {
 }
 
 function homes(ctx) {
-  const rnd = stream(ctx.seed, 'homes');
+  const rnd = ctx.stream('homes', 'homes');
   const h = ctx.households;
   if (ctx.sizeIndex <= 1) {
     const villeins = Math.round(h * (0.45 + 0.15 * rnd()));
@@ -408,7 +420,7 @@ function homes(ctx) {
 }
 
 function people(ctx) {
-  const rnd = stream(ctx.seed, 'people');
+  const rnd = ctx.stream('people', 'people');
   const table = ctx.sizeIndex <= 1 ? ctx.style.people.rural : ctx.style.people.town;
   const shares = table.map(([label, w]) => [label, w * (0.8 + 0.4 * rnd())]);
   const total = shares.reduce((t, s) => t + s[1], 0);
@@ -416,9 +428,9 @@ function people(ctx) {
 }
 
 function townName(ctx) {
-  const rnd = stream(ctx.seed, 'name');
+  const rnd = ctx.stream('name', 'name');
   const n = ctx.names;
-  const own = n.suffixes[ctx.locationKey] || [];
+  const own = n.suffixes[ctx.nameLocationKey] || [];
   const suffix = rnd() < 0.5 && own.length ? pick(rnd, own) : pick(rnd, n.suffixes.any);
   let prefix = pick(rnd, n.prefixes);
   if (prefix.toLowerCase().endsWith(suffix[0])) prefix = prefix.slice(0, -1); // Ashham -> Asham
@@ -445,16 +457,19 @@ function build(opts = {}) {
   const households = Math.max(3, Math.round(population / style.household));
 
   // where it sits
-  const lr = stream(p.seed, 'location');
+  const part = (key, name) => (p.rerolls[name] ? key + '~' + p.rerolls[name] : key);
+  const lr = stream(p.seed, part('location', 'where'));
   const lw = style.locationWeights[big ? 'big' : 'small'];
   const locationKey = weighted(lr, Object.keys(lw).map((k) => [k, lw[k]]));
   const location = style.locations[locationKey];
+  // the name keeps the ending of the place it was first given, so rerolling where it sits does not rename it
+  const nameLocationKey = p.rerolls.where ? weighted(stream(p.seed, 'location'), Object.keys(lw).map((k) => [k, lw[k]])) : locationKey;
   const tags = new Set(location.tags);
   if (big || lr() < 0.4) tags.add('road');
   if (!tags.has('river') && lr() < 0.5) tags.add('stream');
 
   // what it lives on
-  const er = stream(p.seed, 'economy');
+  const er = stream(p.seed, part('economy', 'economy'));
   const economies = Object.keys(style.economies).filter((k) => {
     const e = style.economies[k];
     return e.where.includes(locationKey) && (!e.from || sizeIndex >= sizeOrder.indexOf(e.from));
@@ -464,17 +479,17 @@ function build(opts = {}) {
   for (const t of economy.tags) tags.add(t);
 
   const ctx = {
-    v: p.v, seed: p.seed, style, sizeKey, sizeIndex, sizeOrder, population, households, locationKey, tags,
-    names: style.names, built: {}, force: new Set()
+    v: p.v, seed: p.seed, style, sizeKey, sizeIndex, sizeOrder, population, households, locationKey, nameLocationKey, tags,
+    names: style.names, built: {}, force: new Set(), stream: (key, name) => stream(p.seed, part(key, name))
   };
   const used = {};
   ctx.takeName = (kind, list) => { // a fresh name each time, until the list runs out
-    used[kind] = used[kind] || shuffle(stream(p.seed, 'names:' + kind), list);
-    return used[kind].shift() || pick(stream(p.seed, 'names:' + kind + ':more'), list);
+    used[kind] = used[kind] || shuffle(stream(p.seed, part('names:' + kind, NAME_PART[kind])), list);
+    return used[kind].shift() || pick(stream(p.seed, part('names:' + kind + ':more', NAME_PART[kind])), list);
   };
 
   // who holds it
-  const hr = stream(p.seed, 'lordship');
+  const hr = stream(p.seed, part('lordship', 'lordship'));
   const lordships = Object.keys(style.lordships).filter((k) => style.lordships[k].sizes.includes(sizeKey));
   const lordshipKey = weighted(hr, lordships.map((k) => [k, style.lordships[k].weight]));
   const lordship = style.lordships[lordshipKey];
@@ -514,21 +529,43 @@ function build(opts = {}) {
 
 // ---------- codes and links ----------
 // A town code: T<version>.<style>.<theme>.<size>.<seed>. The seed is everything after the fourth dot.
-function code(p) { return `T${p.v}.${p.style}.${p.theme}.${p.size}.${p.seed}`; }
+// Rerolled parts follow the seed after a ~ (T1.hma.low.any.k3x9pq~food2,name1). A seed that holds a ~ itself gets a
+// closing ~ even with no rerolls, so the code always reads back the same.
+function code(p) {
+  const r = rerollText(p.rerolls || {});
+  return `T${p.v}.${p.style}.${p.theme}.${p.size}.${p.seed}` + (r || p.seed.includes('~') ? '~' + r : '');
+}
 function parseCode(text) {
   const m = /^T(\d+)\.([a-z]+)\.([a-z]+)\.([a-z]+)\.(.+)$/.exec(String(text || '').trim());
   if (!m) return null;
   const v = parseInt(m[1], 10);
   if (v < 1 || v > VERSION) return { tooNew: true, version: v };
-  return { version: v, style: m[2], theme: m[3], size: m[4], seed: m[5] };
+  let seed = m[5], rerolls = {};
+  const cut = seed.lastIndexOf('~');
+  if (cut >= 0 && /^([a-z]+\d+(,[a-z]+\d+)*)?$/.test(seed.slice(cut + 1))) { rerolls = cleanRerolls(seed.slice(cut + 1)); seed = seed.slice(0, cut); }
+  return { version: v, style: m[2], theme: m[3], size: m[4], seed, rerolls };
 }
-function linkHash(p) { return '#' + new URLSearchParams({ v: p.v, style: p.style, theme: p.theme, size: p.size, s: p.seed }).toString(); }
+function linkHash(p) {
+  const q = { v: p.v, style: p.style, theme: p.theme, size: p.size, s: p.seed };
+  const r = rerollText(p.rerolls || {});
+  if (r) q.r = r;
+  return '#' + new URLSearchParams(q).toString();
+}
 function parseLink(hash) {
   const q = new URLSearchParams(String(hash || '').replace(/^#/, ''));
   if (!q.get('s')) return null;
   const v = parseInt(q.get('v'), 10) || 1;
   if (v > VERSION) return { tooNew: true, version: v };
-  return { version: v, style: q.get('style'), theme: q.get('theme'), size: q.get('size'), seed: q.get('s') };
+  return { version: v, style: q.get('style'), theme: q.get('theme'), size: q.get('size'), seed: q.get('s'), rerolls: q.get('r') || {} };
+}
+
+// Roll one part of a town again; the rest stays as it was. Parts that hang on it follow it: a new place to sit can
+// bring a bridge or a harbor, and a new lord can bring or take away a manor house.
+function reroll(o, part) {
+  if (!PARTS.includes(part)) throw new Error('Unknown part: ' + part);
+  const rerolls = Object.assign({}, o.p.rerolls);
+  rerolls[part] = (rerolls[part] || 0) + 1;
+  return build(Object.assign({}, o.p, { version: o.p.v, rerolls }));
 }
 
 // ---------- the town as notes ----------
@@ -555,7 +592,7 @@ function markdown(o, url) {
   return lines.join('\n');
 }
 
-const api = { version: VERSION, STYLES, THEMES, GROUPS, build, code, parseCode, linkHash, parseLink, markdown, toParams, newSeed };
+const api = { version: VERSION, STYLES, THEMES, GROUPS, PARTS, build, reroll, code, parseCode, linkHash, parseLink, markdown, toParams, newSeed };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else root.Town = api;
 })(typeof window !== 'undefined' ? window : this);

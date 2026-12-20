@@ -47,6 +47,17 @@
     border: 1px solid var(--wine); cursor: pointer; white-space: nowrap;
   }
   button.outline:hover { background: var(--tint); }
+  /* Reroll: a link, not a button (as Dungeon Drafter's .link-btn) */
+  .link-btn {
+    display: inline-flex; align-items: center; flex: none; min-height: var(--tap); margin: 0; padding: 0 2px;
+    font-family: var(--font-text); font-size: 16px; font-weight: 400; font-style: normal; font-variant: small-caps; letter-spacing: 0;
+    color: var(--heading); background: none; border: 0;
+    text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 3px; cursor: pointer;
+  }
+  .link-btn:hover { color: var(--ink); }
+  /* where a link sits in a line of text it stays short, with a finger-sized target round it */
+  h3 .link-btn, .facts .link-btn, .res-name .link-btn { position: relative; }
+  h3 .link-btn::before, .facts .link-btn::before, .res-name .link-btn::before { content: ''; position: absolute; inset: -12px -8px; }
 
   /* the output: a page in a double gold frame */
   .frame { height: 100%; border: var(--stroke-frame-outer) solid var(--gold); padding: var(--space-frame-inset); }
@@ -56,17 +67,21 @@
   .result { flex: 1; display: flex; flex-direction: column; gap: 6px; max-width: 980px; }
   .empty-sheet { margin: auto; max-width: 460px; text-align: center; font-family: var(--font-fell); font-style: italic; color: var(--muted); }
   .res-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px 16px; padding-bottom: 8px; border-bottom: var(--stroke-section) solid var(--gold); }
+  .res-name { display: flex; align-items: baseline; gap: 14px; }
   .res-title { margin: 0; padding: 0; border: 0; font-family: var(--font-display); font-weight: 400; font-size: 30px; line-height: 1.1; color: var(--heading); }
   .meta { margin: 0; font-family: var(--font-fell); font-style: italic; color: var(--muted); }
 
   /* the town at a glance: four lines, each led by a gold diamond word */
   .facts { margin: 10px 0 4px; padding: 12px 18px; background: var(--quote-fill); border-top: var(--stroke-section) solid var(--gold); border-bottom: var(--stroke-section) solid var(--gold); }
-  .facts p { margin: 0; }
+  .facts p { display: flex; align-items: baseline; gap: 12px; margin: 0; }
+  .facts p > span { flex: 1; }
+  .facts .link-btn { min-height: 0; align-self: center; }
   .facts p + p { margin-top: 6px; }
   .facts b { font-family: var(--font-display); font-weight: 400; font-size: 19px; color: var(--heading); }
   .facts b::before { content: '\25C6'; margin-right: 8px; font-size: 12px; color: var(--gold); vertical-align: 2px; }
 
   h3 { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin: 18px 0 6px; padding-bottom: 4px; font-family: var(--font-display); font-weight: 400; font-size: 24px; color: var(--heading); border-bottom: var(--stroke-section) solid var(--gold); }
+  h3 .link-btn { min-height: 0; padding-bottom: 2px; }
   h3 .sub { margin-right: auto; font-family: var(--font-fell); font-style: italic; font-size: 16px; color: var(--muted); }
   ul.list { margin: 0; padding: 0; list-style: none; }
   ul.list li { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); gap: 0 10px; padding: 7px 10px; }
@@ -75,6 +90,7 @@
   .name { font-weight: 600; color: var(--heading); }
   .names { font-family: var(--font-fell); font-style: italic; color: var(--ink); }
   .note { color: var(--muted); }
+  li.none { display: block; font-family: var(--font-fell); font-style: italic; color: var(--muted); background: transparent !important; }
   li.uncanny .name::after { content: ' \25C6'; font-size: 12px; color: var(--gold); vertical-align: 2px; }
   .gaps { margin-top: 14px; padding: 10px 14px; font-size: 16px; background: var(--tint2); border-top: var(--stroke-section) solid var(--gold); border-bottom: var(--stroke-section) solid var(--gold); }
   .roll { color: var(--muted); font-size: 15px; }
@@ -91,7 +107,7 @@
     .settings { display: none; }
     .app { display: block; }
     .frame { border: 0; padding: 0; }
-    .controls, .sheet-top button { display: none; }
+    .controls, .sheet-top button, .link-btn { display: none; }
   }
 </style>
 </head>
@@ -196,11 +212,12 @@ function applyParams(p) { $('style').value = p.style; fillSizes(); $('theme').va
 
 // ---------- links and seeds ----------
 let ownHash = '';
-function show(o) {
+function show(o, push = true) {
   last = o; render();
   $('seed').value = o.seed; $('seedMsg').textContent = '';
-  if (location.hash !== o.link) { ownHash = o.link; history.pushState(null, '', o.link); }
+  if (location.hash !== o.link) { ownHash = o.link; push ? history.pushState(null, '', o.link) : history.replaceState(null, '', o.link); }
 }
+function rerollPart(part) { show(Town.reroll(last, part), false); }
 function buildNew() { show(Town.build(readParams(''))); }
 function buildFromSeed() {
   const text = $('seed').value.trim();
@@ -226,23 +243,28 @@ function copyCode() { navigator.clipboard.writeText(last.code).then(() => flash(
 function copyMarkdown() { navigator.clipboard.writeText(Town.markdown(last, location.href)).then(() => flash('copy', 'Copied', 'Copy for Obsidian')); }
 
 // ---------- output ----------
+const rerollLink = (part, what) => `<button type="button" class="link-btn" data-part="${part}" title="Roll ${what} again; the rest of the town stays">Reroll</button>`;
+
 function render() {
   const o = last;
-  let h = `<div class="res-head"><h2 class="res-title">${esc(o.name)}</h2>
+  let h = `<div class="res-head"><div class="res-name"><h2 class="res-title">${esc(o.name)}</h2>${rerollLink('name', 'the name')}</div>
     <p class="meta">${esc(o.size.label)} &middot; about ${fmt(o.population)} people in ${fmt(o.households)} households &middot; ${esc(o.styleLabel)}, ${esc(o.themeLabel)}</p></div>`;
   h += `<div class="facts">
-    <p><b>Where</b> ${esc(o.location.label)}. ${esc(o.location.text)}</p>
-    <p><b>Lives on</b> ${esc(o.economy.label)}. ${esc(o.economy.text)}</p>
-    <p><b>Held by</b> ${esc(o.lordship.label)}. ${esc(o.lordship.text)}</p>
-    <p><b>Magic</b> ${esc(o.magic)}</p></div>`;
+    <p><span><b>Where</b> ${esc(o.location.label)}. ${esc(o.location.text)}</span>${rerollLink('where', 'where it sits (buildings that need a river or coast follow)')}</p>
+    <p><span><b>Lives on</b> ${esc(o.economy.label)}. ${esc(o.economy.text)}</span>${rerollLink('economy', 'what it lives on (its trades follow)')}</p>
+    <p><span><b>Held by</b> ${esc(o.lordship.label)}. ${esc(o.lordship.text)}</span>${rerollLink('lordship', 'who holds it')}</p>
+    <p><span><b>Magic</b> ${esc(o.magic)}</span></p></div>`;
 
-  h += `<h3>People <span class="sub">about ${fmt(o.population)}</span></h3><ul class="list">`;
+  h += `<h3>People <span class="sub">about ${fmt(o.population)}</span>${rerollLink('people', 'who lives here')}</h3><ul class="list">`;
   for (const x of o.people) h += `<li><span class="num">${fmt(x.count)}</span><span>${esc(x.label)}</span></li>`;
   h += `</ul>`;
 
-  for (const g of o.groups) {
+  // every group shows, even when this town has none of it, so it can be rerolled
+  for (const [key, label] of Object.entries(Town.GROUPS)) {
+    const g = o.groups.find(x => x.key === key) || { key, label, items: [] };
     const total = g.items.reduce((t, i) => t + (i.noCount ? 0 : i.count), 0);
-    h += `<h3>${esc(g.label)} <span class="sub">${g.key === 'uncanny' ? 'from the theme' : total ? fmt(total) + ' in all' : ''}</span></h3><ul class="list">`;
+    h += `<h3>${esc(g.label)} <span class="sub">${g.key === 'uncanny' ? 'from the theme' : total ? fmt(total) + ' in all' : ''}</span>${rerollLink(key, 'this group')}</h3><ul class="list">`;
+    if (!g.items.length) h += `<li class="none">None here.</li>`;
     for (const i of g.items) {
       let body = `<span class="name">${esc(i.name)}</span>`;
       if (i.names && i.names.length) body += ` <span class="names">${i.names.map(esc).join(', ')}${i.count > i.names.length ? ' and others' : ''}</span>`;
@@ -253,6 +275,7 @@ function render() {
   }
   h += `<div class="controls"><button class="outline" id="copy">Copy for Obsidian</button><button class="outline" id="copyLink">Copy town link</button><button class="outline" id="copyCode">Copy town code</button><button class="outline" id="print">Print</button><span class="roll">Town ${esc(o.code)}</span></div>`;
   $('result').innerHTML = h;
+  document.querySelectorAll('[data-part]').forEach(b => { b.onclick = () => rerollPart(b.dataset.part); });
   $('copy').onclick = copyMarkdown; $('copyLink').onclick = copyLink; $('copyCode').onclick = copyCode; $('print').onclick = () => window.print();
 }
 
