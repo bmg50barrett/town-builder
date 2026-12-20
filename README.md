@@ -24,7 +24,7 @@ Visuals (maps, pictures) are planned for later.
 - **High Middle Ages** (c. 1000 to 1300): five sizes, from hamlet (20 to 100 people) to city (8,000 to 25,000).
 - **Low Fantasy**: magic real but rare and feared, the odd true miracle, rare non-humans. Adds cunning folk, relics, alchemists, hedge wizards, standing stones, barrows, haunted ruins and the like.
 
-A style is one entry in `STYLES` in `town.js` (sizes, locations, economies, lordships, buildings, names, people); a theme is one entry in `THEMES` (its text and its own buildings). Add more of either the same way.
+Each style has a brief in [`docs/styles/`](docs/styles/) listing what existed in its era, what did not, and its words and ranks; new content is checked against it. A style is one entry in `STYLES` in `town.js` (sizes, locations, economies, lordships, buildings, names, people); a theme is one entry in `THEMES` (its text and its own buildings). Add more of either the same way.
 
 ## Seeds, codes and links
 
