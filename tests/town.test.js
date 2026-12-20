@@ -103,12 +103,16 @@ for (let i = 0; i < 40; i++) {
     if (o.version !== Town.version) fail(`${o.code}: not the newest version`);
     if (!size.includes(o.size.key) || !location.includes(o.location.key) || !economy.includes(o.economy.key)) fail(`${o.code}: a pick outside the choices`);
     const possible = size.some((z) => location.some((l) => economy.some((e) => fits(e, l, z))));
-    const fit = fits(o.economy.key, o.location.key, o.size.key);
+    const fit = S.economies[o.economy.key].where.includes(o.location.key); // version 5: only the place makes it unique
+    if (o.unique && !o.uniqueLines) fail(`${o.code}: a unique place without its own lines`);
+    if (o.unique && /\{size\}|\[settlement/.test(Town.markdown(o))) fail(`${o.code}: a size slot left unfilled`);
     if (o.unique === fit) fail(`${o.code}: unique is ${o.unique} but the mix ${fit ? 'fits' : 'does not fit'}`);
     if (possible && !fit && size.length === 1 && location.length === 1) fail(`${o.code}: a misfit when a fitting economy was picked`);
     if (Town.markdown(Town.build(Town.parseCode(o.code))) !== Town.markdown(o)) fail(`${o.code}: the code does not rebuild`);
     if (Town.markdown(Town.build(Town.parseLink(o.link))) !== Town.markdown(o)) fail(`${o.link}: the link does not rebuild`);
   }
+  // every misfit pair has its own lines
+  for (const e of econs) for (const l of locs) if (!S.economies[e].where.includes(l) && !(S.unique[e] && S.unique[e][l])) fail(`no unique lines for ${e} with ${l}`);
   const all = Town.build({ seed: 'a', size: order, location: locs, economy: econs });
   if (all.code !== Town.build({ seed: 'a' }).code) fail('every chip on should read as Any');
 }

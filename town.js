@@ -21,7 +21,7 @@
 (function (root) {
 'use strict';
 
-const VERSION = 4; // the newest generator version
+const VERSION = 5; // the newest generator version
 // Version history (each one keeps building its old towns exactly):
 // 1 (2026-12-20): first release.
 // 2 (2026-12-20): varied details for Where, Lives on, Held by and Magic (DETAILS tables, MAGIC lists).
@@ -29,6 +29,7 @@ const VERSION = 4; // the newest generator version
 //   the People rows add up to the population exactly, and the notes drop "about".
 // 4 (2026-12-20): Size, Location and Economy take several picks ('village-smalltown'), one chosen at random; a
 //   location or economy that does not fit is allowed (o.unique) instead of being moved.
+// 5 (2026-12-20): unique places get their own Where, Lives on, Held by and Magic (HMA_UNIQUE).
 
 // ---------- seeded randomness ----------
 function hashStr(str) { // string -> 32-bit seed (xmur3)
@@ -393,6 +394,187 @@ const HMA_WHERE_V3 = {
   ]
 };
 
+// Unique places, version 5 on: when the economy does not fit where the place sits (fishing in the hills), these lines
+// replace Where, Lives on, Held by and Magic. Reviewed by Nick (2026-12-20); {size} is the settlement word.
+const HMA_UNIQUE = {
+  wool: {
+    river: {
+      where: { label: "On a river island", text: "The {size} covers a long grassy island in the middle of a broad river, reached only by boat." },
+      economy: "Sheep graze the island and the water meadows; the fleeces are washed in the river and floated downstream on rafts.",
+      lordship: { label: "The river guild", text: "A guild of boatmen and wool merchants holds the island by an old grant, and elects a warden each spring." },
+      magic: "The island sheep never drown, even in the great floods. Folk say the river owes the island a debt."
+    },
+    coast: {
+      where: { label: "On sea cliffs", text: "The {size} sits on high, treeless sea cliffs where salt grass grows thick." },
+      economy: "Hardy sheep graze the cliff tops, and the salt-tanged wool is prized by weavers across the sea.",
+      lordship: { label: "A sea lord", text: "The lord of a nearby castle holds the cliffs, mostly for the sheep and the lookout over the sea." },
+      magic: "Sheep sometimes walk off the cliffs in fog without a sound. The shepherds say something calls them."
+    },
+    forest: {
+      where: { label: "In forest meadows", text: "The {size} lies among a chain of open meadows deep in the forest, linked by grassy rides." },
+      economy: "Flocks graze the forest meadows, guarded by great dogs against wolves; the wool is carted out once a year.",
+      lordship: { label: "The forest wardens", text: "The king's forest wardens hold the meadows and rent the grazing to the shepherds." },
+      magic: "A shepherd's horn is never blown after dark here, for fear of what might answer from the trees."
+    }
+  },
+  fishing: {
+    crossroads: {
+      where: { label: "At a lake crossroads", text: "The {size} stands where two roads meet on a causeway between a chain of fish ponds and meres." },
+      economy: "Carp, pike and eels from the meres, sold fresh to every traveler who passes.",
+      lordship: { label: "An abbey", text: "A distant abbey dug the ponds long ago and still takes the best of the catch for fast days." },
+      magic: "One of the meres has no bottom, the carters say, and a great pike lives in that mere, older than the abbey."
+    },
+    hills: {
+      where: { label: "On a mountain lake", text: "The {size} lies on the steep banks of a secluded and deep mountain lake." },
+      economy: "Fish caught with long lines in the deepest reaches of the lake and in the nearby cave rivers.",
+      lordship: { label: "The people", text: "Originally a noble's mountain ch\u00e2tel, the {size} has long passed into the hands of those who live there." },
+      magic: "There are rumors of magical forces deep underground, and some claim to have found ruins somewhere in the mountain's caves."
+    },
+    forest: {
+      where: { label: "On a forest lake", text: "The {size} sits on the shore of a dark lake hidden deep in the forest, ringed by tall trees." },
+      economy: "Pike, perch and eels from the black water, smoked over the forest fires.",
+      lordship: { label: "The lake keepers", text: "A family of hereditary lake keepers holds the fishing rights by a charter no one has seen in a century." },
+      magic: "Fishermen leave the first fish of the season on a stone at the water's edge. By morning the fish is always gone."
+    },
+    farmland: {
+      where: { label: "By the fens", text: "The {size} stands on a low island of dry land in the middle of wide, flat fens and meres." },
+      economy: "Eels, pike and wildfowl from the fens; some rents are paid in eels by the thousand.",
+      lordship: { label: "A fen abbey", text: "The abbey on the next island holds the fens and every fishing right on them." },
+      magic: "Will-o'-the-wisps dance over the fens at night, and the fen folk never follow them."
+    }
+  },
+  timber: {
+    river: {
+      where: { label: "On a timber river", text: "The {size} sits on a river bend where logs float down from the forests upstream and pile against the banks." },
+      economy: "Logs are caught, sawn and rafted on downriver; the sawpits never stop.",
+      lordship: { label: "The log masters", text: "The guild of log masters holds the river bend and takes a toll on every trunk that passes." },
+      magic: "Some logs that come down the river are carved with marks no one can read. The log masters burn those."
+    },
+    coast: {
+      where: { label: "On a shipwright's shore", text: "The {size} sits on a sheltered shore backed by a narrow belt of tall coastal pines." },
+      economy: "Ship timber and pitch from the coastal pines; half-built hulls stand on the slipways.",
+      lordship: { label: "The king's shipwrights", text: "The crown holds the shore for the royal shipyards, and a master shipwright rules the {size}." },
+      magic: "Every new ship gets a carved figure at the bow, and the old shipwrights say the figures keep the ships alive."
+    },
+    crossroads: {
+      where: { label: "At a woodland crossroads", text: "The {size} stands where the roads cross in a wide clearing, with woods on every side." },
+      economy: "Timber, poles and charcoal, carted out along all four roads.",
+      lordship: { label: "A forest lord", text: "A baron holds the woods around the crossroads and sells the timber rights." },
+      magic: "The four roads meet under an oak so old that travelers touch the bark for luck."
+    },
+    hills: {
+      where: { label: "On wooded slopes", text: "The {size} clings to steep slopes covered in old pine and fir forest." },
+      economy: "Logs are slid down timber chutes cut into the hillside and carted away from the valley floor.",
+      lordship: { label: "The people", text: "The woodcutters cleared the slopes themselves and pay rent to no lord but a token to the crown." },
+      magic: "Logging stops on the high slopes where the trees grow in rings. No one will cut there."
+    },
+    farmland: {
+      where: { label: "In a managed wood", text: "The {size} sits among fields with a large, carefully managed wood at the heart of the parish." },
+      economy: "Coppiced poles, hurdles and firewood from the wood, cut in turn every dozen years.",
+      lordship: { label: "The lord of the wood", text: "The lord keeps the wood as a precious private holding and guards every tree." },
+      magic: "The oldest tree in the wood is said to have been planted by a saint, and the leaves of that tree cure fevers."
+    }
+  },
+  mining: {
+    river: {
+      where: { label: "On a river of gold", text: "The {size} lines both banks of a fast river whose gravel beds shine with flecks of gold." },
+      economy: "Gold is panned from the river gravels and dug from the banks.",
+      lordship: { label: "The crown", text: "The king claims all the gold; royal officers weigh every grain and take a share." },
+      magic: "Some say the gold comes from a sunken hall upriver, and that the river carries the gold down on purpose."
+    },
+    coast: {
+      where: { label: "On mining cliffs", text: "The {size} perches above sea cliffs riddled with tunnels that run out under the waves." },
+      economy: "Tin and copper dug from tunnels beneath the sea floor; the miners hear the waves above them.",
+      lordship: { label: "The miners' court", text: "The miners hold the cliffs under an old charter and keep their own court and laws." },
+      magic: "Knocking is heard in the deepest tunnels where no one is working. Miners leave a crust of bread for whatever knocks."
+    },
+    crossroads: {
+      where: { label: "At a quarry crossroads", text: "The {size} stands where roads meet beside a great open pit cut deep into the ground." },
+      economy: "Stone and ore from the great pit, carted out along every road.",
+      lordship: { label: "A mining lord", text: "A lord holds the pit and the roads alike, and grows rich on both." },
+      magic: "The pit floor drops away a little deeper every year, more than the digging explains."
+    },
+    forest: {
+      where: { label: "Over a forest mine", text: "The {size} hides in deep forest over the mouth of an old mine, the spoil heaps grown over with trees." },
+      economy: "Iron ore from the old mine, smelted on the spot with forest charcoal.",
+      lordship: { label: "The people", text: "The miners and charcoal burners have run the {size} for generations; no lord has found a reason to come." },
+      magic: "The oldest shafts were dug by someone long before the first miners came, and the miners do not go into them."
+    },
+    farmland: {
+      where: { label: "Over a peat bog", text: "The {size} sits on the edge of a great bog in flat farmland, with cuttings scarring the land." },
+      economy: "Peat cut from the bog for fuel, and bog iron dug from beneath the peat.",
+      lordship: { label: "An abbey", text: "The abbey owns the bog and sells the cutting rights by the yard." },
+      magic: "Bodies have been found in the bog cuttings, perfectly preserved and centuries old."
+    }
+  },
+  salt: {
+    river: {
+      where: { label: "At salt springs", text: "The {size} stands by a river where brine springs well up from the ground along the banks." },
+      economy: "Brine from the springs is boiled in lead pans to make salt, sold by the cartload.",
+      lordship: { label: "The salt lords", text: "A family of salt lords holds the springs and has done for longer than the king's line." },
+      magic: "The springs are said to be the tears of a giant buried under the hills."
+    },
+    crossroads: {
+      where: { label: "On a salt road", text: "The {size} sits at a crossroads beside a white, crusted salt flat." },
+      economy: "Salt raked from the flat and loaded onto packhorses heading down every road.",
+      lordship: { label: "The crown", text: "Salt is a royal monopoly here, and the king's salters watch every sack." },
+      magic: "Nothing grows on the salt flat, and nothing living crosses the flat at night."
+    },
+    hills: {
+      where: { label: "On a salt mountain", text: "The {size} clings to the side of a mountain of rock salt, the tunnels glittering white." },
+      economy: "Rock salt hewn from deep galleries inside the mountain.",
+      lordship: { label: "The people", text: "The salt miners hold the mountain together by an ancient custom and answer to no lord." },
+      magic: "Deep in the salt galleries is a chapel carved entirely from salt, and the miners say prayers there are always answered."
+    },
+    forest: {
+      where: { label: "By a forest brine spring", text: "The {size} sits in a clearing round a brine spring in the middle of the forest." },
+      economy: "Brine boiled over forest wood fires; the clearing grows wider every year as the trees are burned.",
+      lordship: { label: "A forest lord", text: "A baron holds both the spring and the forest, and charges for the wood the salt boilers burn." },
+      magic: "Deer come to lick the salt at dusk, and the hunters may not touch them in the clearing by an old law."
+    },
+    farmland: {
+      where: { label: "By salt marshes", text: "The {size} sits at the edge of flat farmland where the fields give way to salt pans and marsh." },
+      economy: "Salt from the shallow pans, made by flooding them and letting the sun do the work.",
+      lordship: { label: "An abbey", text: "The abbey holds the salt pans and the marsh, and the salters pay their rent in salt." },
+      magic: "Some summers the pans turn red as blood. The salters call the red a warning and stop work for a week."
+    }
+  },
+  cloth: {
+    coast: {
+      where: { label: "On a dyers' shore", text: "The {size} lines a sheltered shore where streams run down to the sea." },
+      economy: "Cloth woven from imported wool and dyed with purple from sea snails gathered on the rocks.",
+      lordship: { label: "The guild of dyers", text: "The dyers' guild holds the shore and runs the {size} in all but name." },
+      magic: "The purple dye comes out a different shade for each dyer, and some say the shade shows the dyer's soul."
+    },
+    forest: {
+      where: { label: "In a forest weaving village", text: "The {size} sits in a forest clearing by a clear stream." },
+      economy: "Linen from flax grown in forest clearings, and cloth dyed with bark, berries and moss.",
+      lordship: { label: "The people", text: "The weavers fled a lord's tax long ago and settled here; the {size} has kept quiet ever since." },
+      magic: "The best weaver's cloth is said to turn arrows, and lords send for that cloth in secret before a war."
+    }
+  },
+  trade: {
+    hills: {
+      where: { label: "At a mountain pass", text: "The {size} guards the high pass, the only way through the mountains for a hundred miles." },
+      economy: "Every caravan crossing the mountains rests, trades and pays toll here.",
+      lordship: { label: "The pass wardens", text: "A company of wardens holds the pass by charter from the crown, and takes a share of every toll." },
+      magic: "Travelers who cross the pass alone at night tell of a lantern bearer who walks beside them and vanishes at dawn."
+    },
+    forest: {
+      where: { label: "At a forest fair", text: "The {size} stands in a great clearing where forest tracks from every direction meet." },
+      economy: "A great fair is held in the clearing each year, and merchants trade furs, honey and wax with the forest folk.",
+      lordship: { label: "The fair court", text: "A court of merchants keeps the peace during the fair; the rest of the year, the forest folk govern themselves." },
+      magic: "Strange merchants come to the fair who are seen at no other market, and their coins are never quite the same weight twice."
+    },
+    farmland: {
+      where: { label: "At a great fair ground", text: "The {size} sits beside a vast open field in the middle of rich farmland." },
+      economy: "The great annual fair draws merchants from far and wide to the field outside the {size}.",
+      lordship: { label: "A fair lord", text: "A lord holds the fair charter and grows rich on the stall fees." },
+      magic: "Fairy rings appear in the fair field each spring, and no merchant will set a stall inside one."
+    }
+  }
+};
+
 // Who holds it. `sizes` lists where it can come up; `force` makes buildings certain.
 const HMA_LORDSHIPS = {
   knight: { label: 'A knight\'s manor', sizes: ['hamlet', 'village'], weight: 50, force: ['manor_house'],
@@ -569,7 +751,7 @@ const STYLES = {
     label: 'High Middle Ages', years: 'c. 1000 to 1300',
     text: 'Feudal Europe at its height: manors and open fields, new chartered towns, stone castles and churches, guilds and fairs.',
     sizes: HMA_SIZES, locations: HMA_LOCATIONS, locationWeights: HMA_LOCATION_WEIGHTS, economies: HMA_ECONOMIES, lordships: HMA_LORDSHIPS,
-    buildings: HMA_BUILDINGS, names: HMA_NAMES, details: HMA_DETAILS, whereV3: HMA_WHERE_V3, people: HMA_PEOPLE, household: 4.5
+    buildings: HMA_BUILDINGS, names: HMA_NAMES, details: HMA_DETAILS, whereV3: HMA_WHERE_V3, unique: HMA_UNIQUE, people: HMA_PEOPLE, household: 4.5
   }
 };
 
@@ -847,18 +1029,33 @@ function build(opts = {}) {
   let economyKey, unique = false;
   if (v4) { // version 4: a random economy among those picked that fits; if none fits, the misfit stands (a unique place)
     const fit = econPicks.filter((k) => econFits(k, locationKey, sizeIndex));
-    unique = !fit.length;
-    economyKey = pick(er, fit.length ? fit : econPicks);
+    if (p.v >= 5) {
+      // version 5: an economy too big for the place's size (cloth in a hamlet) is fine as it is; only one that does not
+      // fit where the place sits makes it unique
+      const near = econPicks.filter((k) => style.economies[k].where.includes(locationKey));
+      economyKey = pick(er, fit.length ? fit : near.length ? near : econPicks);
+      unique = !style.economies[economyKey].where.includes(locationKey);
+    } else {
+      unique = !fit.length;
+      economyKey = pick(er, fit.length ? fit : econPicks);
+    }
   } else {
     const rolledEconomy = pick(er, economies);
     economyKey = p.economy !== 'any' ? p.economy : rolledEconomy;
   }
   const economy = style.economies[economyKey];
   for (const t of economy.tags) tags.add(t);
+  // version 5 on: a unique place has its own lines for the four summary parts, in place of the usual ones
+  const uniqueLines = p.v >= 5 && unique && style.unique && style.unique[economyKey] ? style.unique[economyKey][locationKey] : null;
+  const sizeWord = (t) => { const x = t.split('{size}').join(size.word || size.label.toLowerCase()); return x[0].toUpperCase() + x.slice(1); };
+  if (uniqueLines) {
+    for (const t of whereDetail.tags || []) if (!location.tags.includes(t)) tags.delete(t);
+    whereDetail = { label: uniqueLines.where.label, text: sizeWord(uniqueLines.where.text) };
+  }
 
   const ctx = {
     v: p.v, seed: p.seed, style, sizeKey, sizeIndex, sizeOrder, population, households, locationKey, nameLocationKey, tags,
-    unique, economyTags: economy.tags, locationTags: location.tags,
+    unique, uniqueLines: !!uniqueLines, economyTags: economy.tags, locationTags: location.tags,
     names: style.names, built: {}, force: new Set(whereDetail.force || []), ban: new Set(whereDetail.ban || []), stream: (key, name) => stream(p.seed, part(key, name))
   };
   const used = {};
@@ -872,14 +1069,15 @@ function build(opts = {}) {
   const lordships = Object.keys(style.lordships).filter((k) => style.lordships[k].sizes.includes(sizeKey));
   const lordshipKey = weighted(hr, lordships.map((k) => [k, style.lordships[k].weight]));
   const lordship = style.lordships[lordshipKey];
-  if (lordship.force && (!lordship.forceFrom || sizeIndex >= sizeOrder.indexOf(lordship.forceFrom))) for (const id of lordship.force) ctx.force.add(id);
+  if (!uniqueLines && lordship.force && (!lordship.forceFrom || sizeIndex >= sizeOrder.indexOf(lordship.forceFrom))) for (const id of lordship.force) ctx.force.add(id);
   const name = townName(ctx);
   const lord = pick(hr, style.names.lords) + ' of ' + name;
   const lordSaint = ctx.takeName('saint', style.names.saints);
   const lordshipLine = detail('lordship', style.details && style.details.lordship[lordshipKey]) || lordship.text;
-  const lordshipText = lordshipLine.replace('{lord}', lord).replace('{saint}', lordSaint);
-  const economyText = detail('economy', style.details && style.details.economy[economyKey]) || economy.text;
-  const magic = detail('magic', theme.magic) || theme.text;
+  const lordshipText = uniqueLines ? sizeWord(uniqueLines.lordship.text) : lordshipLine.replace('{lord}', lord).replace('{saint}', lordSaint);
+  const lordshipLabel = uniqueLines ? uniqueLines.lordship.label : lordship.label;
+  const economyText = uniqueLines ? sizeWord(uniqueLines.economy) : detail('economy', style.details && style.details.economy[economyKey]) || economy.text;
+  const magic = uniqueLines ? sizeWord(uniqueLines.magic) : detail('magic', theme.magic) || theme.text;
 
   // the places, style first, then theme
   const groups = {};
@@ -898,7 +1096,7 @@ function build(opts = {}) {
     name, size: { key: sizeKey, label: size.label, text: size.text }, population, households,
     location: { key: locationKey, label: whereDetail.label, text: whereDetail.text },
     economy: { key: economyKey, label: economy.label, text: economyText }, unique,
-    lordship: { key: lordshipKey, label: lordship.label, text: lordshipText },
+    lordship: { key: lordshipKey, label: lordshipLabel, text: lordshipText }, uniqueLines: !!uniqueLines,
     magic,
     people: people(ctx),
     groups: Object.keys(GROUPS).filter((g) => groups[g].length).map((g) => ({ key: g, label: GROUPS[g], items: groups[g] }))

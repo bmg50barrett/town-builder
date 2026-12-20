@@ -339,8 +339,8 @@ function render() {
   h += `<div class="facts">
     <p><span><b>Where</b>${o.unique ? smallChit('this economy does not usually go with this place') : ''} ${esc(o.location.label)}. ${esc(o.location.text)}</span>${o.p.location === 'any' || o.version >= 2 ? rerollLink('where', 'where it sits (buildings that need a river or coast follow)') : ''}</p>
     <p><span><b>Lives on</b>${o.unique ? smallChit('this economy does not usually go with this place') : ''} ${esc(o.economy.label)}. ${esc(o.economy.text)}</span>${o.p.economy === 'any' || o.version >= 2 ? rerollLink('economy', 'what it lives on (its trades follow)') : ''}</p>
-    <p><span><b>Held by</b> ${esc(o.lordship.label)}. ${esc(o.lordship.text)}</span>${rerollLink('lordship', 'who holds it')}</p>
-    <p><span><b>Magic</b> ${esc(o.magic)}</span>${o.version >= 2 ? rerollLink('magic', 'what magic is like here') : ''}</p></div>`;
+    <p><span><b>Held by</b>${o.uniqueLines ? smallChit('this place has its own lords') : ''} ${esc(o.lordship.label)}. ${esc(o.lordship.text)}</span>${o.uniqueLines ? '' : rerollLink('lordship', 'who holds it')}</p>
+    <p><span><b>Magic</b>${o.uniqueLines ? smallChit('this place has its own mysteries') : ''} ${esc(o.magic)}</span>${o.version >= 2 && !o.uniqueLines ? rerollLink('magic', 'what magic is like here') : ''}</p></div>`;
 
   h += `<h3>People <span class="sub">${fmt(o.people.reduce((t, x) => t + x.count, 0))} in all</span>${rerollLink('people', 'who lives here')}</h3><ul class="list">`;
   for (const x of o.people) h += `<li><span class="num">${fmt(x.count)}</span><span>${esc(x.label)}</span></li>`;
