@@ -294,6 +294,7 @@ function applyParams(p) {
 let ownHash = '';
 function show(o, push = true) {
   last = o; render();
+  if (push && window.Aeldara) Aeldara.reveal($('result')); // (a whole new output fades in, a section at a time; a reroll does not)
   $('seed').value = o.seed; $('seedMsg').textContent = '';
   if (location.hash !== o.link) { ownHash = o.link; push ? history.pushState(null, '', o.link) : history.replaceState(null, '', o.link); }
 }
@@ -314,7 +315,7 @@ function loadFromHash() {
   if (opts.tooNew) { $('seedMsg').textContent = `That link is from a newer version of the Town Builder (${opts.version}). Reload the page to get it.`; return false; }
   const o = Town.build(opts);
   applyParams(o.p);
-  ownHash = location.hash; last = o; render(); $('seed').value = o.seed;
+  ownHash = location.hash; last = o; render(); if (window.Aeldara) Aeldara.reveal($('result')); $('seed').value = o.seed;
   return true;
 }
 function flash(id, text, back) { $(id).textContent = text; setTimeout(() => { $(id).textContent = back; }, 1500); }
