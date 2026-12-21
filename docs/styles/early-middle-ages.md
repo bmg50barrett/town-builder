@@ -1,6 +1,6 @@
 # Style brief: Early Middle Ages
 
-**Status:** DRAFT for Nick's review. First draft 2026-12-20; updated 2026-12-21 with Nick's answers on span, size words, Norse places, the unfree, spelling, the Age choice and wics. Nothing from this brief is in the generator yet.
+**Status:** approved by Nick 2026-12-21. First draft 2026-12-20; updated 2026-12-21 with Nick's answers on span, size words, Norse places, the unfree, spelling, the Age choice and wics. Nothing from this brief is in the generator yet; table drafts go to review sheets first.
 
 ## Span and setting
 
