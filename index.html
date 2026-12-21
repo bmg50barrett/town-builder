@@ -169,6 +169,11 @@
         <label class="field">Theme
           <span class="info-box"><select id="theme" aria-describedby="themeTip"></select><button type="button" class="info" aria-controls="themeTip" aria-expanded="false" aria-label="About Theme">i</button></span></label>
       </div>
+      <fieldset class="field chip-group" id="ageGroup" aria-describedby="ageTip" hidden>
+        <legend><span>Age<button type="button" class="info" aria-controls="ageTip" aria-expanded="false" aria-label="About Age">i</button></span> <span class="legend-links"><button type="button" class="link-btn" data-all="age">All</button> <button type="button" class="link-btn" data-none="age">None</button></span></legend>
+        <div class="chips" id="ageChips"></div>
+        <p class="need-one" id="need-age" hidden>At least 1 age must be selected.</p>
+      </fieldset>
       <fieldset class="field chip-group" id="sizeGroup" aria-describedby="sizeTip">
         <legend><span>Size<button type="button" class="info" aria-controls="sizeTip" aria-expanded="false" aria-label="About Size">i</button></span> <span class="legend-links"><button type="button" class="link-btn" data-all="size">All</button> <button type="button" class="link-btn" data-none="size">None</button></span></legend>
         <div class="chips" id="sizeChips"></div>
@@ -198,6 +203,7 @@
 
     <p class="info-tip" id="styleTip" role="tooltip"></p>
     <p class="info-tip" id="themeTip" role="tooltip"></p>
+    <p class="info-tip" id="ageTip" role="tooltip"></p>
     <p class="info-tip" id="sizeTip" role="tooltip"></p>
     <p class="info-tip" id="locationTip" role="tooltip"></p>
     <p class="info-tip" id="economyTip" role="tooltip"></p>
@@ -235,14 +241,20 @@ function fillSelects() {
   fillChips();
 }
 // Size, Economy and Location are chip groups: every chip starts on; several on means one at random from the seed.
-const GROUPS = { size: 'sizes', economy: 'economies', location: 'locations' };
-const SHORT = { river: 'River', coast: 'Coast', crossroads: 'Crossroads', hills: 'Hills', forest: 'Forest', farmland: 'Farmland' };
+// Age is one more chip group, shown only for styles that have ages (Early Middle Ages).
+const GROUPS = { age: 'ages', size: 'sizes', economy: 'economies', location: 'locations' };
+const SHORT = { river: 'River', coast: 'Coast', crossroads: 'Crossroads', hills: 'Hills', forest: 'Forest', farmland: 'Farmland', fens: 'Fens' };
+const AGE_SHORT = { settlement: 'Settlement', conversion: 'Conversion', viking: 'Viking and burh' };
+const shown = g => !!Town.STYLES[$('style').value][GROUPS[g]];
 function fillChips() { // the chips belong to the style
   const S = Town.STYLES[$('style').value];
+  $('ageGroup').hidden = !S.ages;
   for (const [g, table] of Object.entries(GROUPS)) {
-    const keep = chips(g);
+    if (!S[table]) { $(g + 'Chips').innerHTML = ''; continue; }
+    const keep = $(g + 'Chips').dataset.style === $('style').value ? chips(g) : null; // a new style starts with every chip on
+    $(g + 'Chips').dataset.style = $('style').value;
     $(g + 'Chips').innerHTML = Object.entries(S[table]).map(([k, x]) =>
-      `<label class="chip"><input type="checkbox" name="${g}" value="${k}"${!keep || keep.includes(k) ? ' checked' : ''}><span class="chip-body">${esc(g === 'location' ? SHORT[k] || x.label : x.label)}</span></label>`).join('');
+      `<label class="chip"><input type="checkbox" name="${g}" value="${k}"${!keep || keep.includes(k) ? ' checked' : ''}><span class="chip-body">${esc(g === 'location' ? SHORT[k] || x.label : g === 'age' ? AGE_SHORT[k] || x.label : x.label)}</span></label>`).join('');
   }
   guard();
 }
@@ -256,10 +268,10 @@ function setChips(g, val) { // 'any', one key, or keys joined by '-'
 }
 // a group with nothing on blocks both Build buttons; the warning mark's tip says which groups
 function guard() {
-  const empty = Object.keys(GROUPS).filter(g => !(chips(g) || []).length);
+  const empty = Object.keys(GROUPS).filter(g => shown(g) && !(chips(g) || []).length);
   for (const g of Object.keys(GROUPS)) $('need-' + g).hidden = !empty.includes(g);
   for (const id of ['go', 'load']) { $(id).classList.toggle('blocked', empty.length > 0); $(id).setAttribute('aria-disabled', String(empty.length > 0)); }
-  const names = { size: 'sizes', economy: 'economies', location: 'locations' };
+  const names = { age: 'ages', size: 'sizes', economy: 'economies', location: 'locations' };
   $('blockedTip').innerHTML = empty.map(g => `No ${names[g]} are selected.`).join('<br>');
   return !empty.length;
 }
@@ -276,8 +288,10 @@ function tips() {
   const s = Town.STYLES[$('style').value], t = Town.THEMES[$('theme').value];
   $('styleTip').innerHTML = `<b>${esc(s.label)}</b> (${esc(s.years)}). ${esc(s.text)} The style sets the town sizes, buildings, trades and who rules.`;
   $('themeTip').innerHTML = `<b>${esc(t.label)}.</b> ${esc(t.text)} The theme adds its own places, listed under Touches of the uncanny.`;
+  if (s.ages) $('ageTip').innerHTML = 'Turn on the ages the place may come from. With several on, the seed picks one. The age decides which sizes, buildings, lords and lines can appear. ' +
+    Object.values(s.ages).map(a => `<b>${esc(a.label)}</b> (${esc(a.years)}): ${esc(a.text)}`).join(' ');
   $('sizeTip').innerHTML = 'Turn on the sizes the place may be. With several on, the seed picks one, small places more often than big ones, as in the real world. ' +
-    Object.values(s.sizes).map(z => `<b>${esc(z.label)}:</b> ${fmt(z.pop[0])} to ${fmt(z.pop[1])} people.`).join(' ');
+    Object.values(s.sizes).map(z => `<b>${esc(z.label)}:</b> ${fmt(z.pop[0])} to ${fmt(z.pop[1])} people${z.ages ? ` (${z.ages.length === 3 ? 'any age' : z.ages.map(a => AGE_SHORT[a]).join(', ') + ' only'})` : ''}.`).join(' ');
   $('economyTip').innerHTML = 'What the place may live on. With several on, the seed picks one that fits where it sits. ' +
     'If none of the ones on fits any location that is on, the place is a <b>unique</b> one, such as a fishing village high in the mountains.';
   $('locationTip').innerHTML = 'Where the place may sit. With several on, the seed picks one, preferring places that fit the economies that are on. ' +
@@ -287,10 +301,11 @@ $('style').addEventListener('change', () => { fillChips(); tips(); });
 $('theme').addEventListener('change', tips);
 
 function readParams(seed) {
-  return { style: $('style').value, theme: $('theme').value, size: chips('size'), location: chips('location'), economy: chips('economy'), seed };
+  return { style: $('style').value, age: shown('age') ? chips('age') : undefined, theme: $('theme').value, size: chips('size'), location: chips('location'), economy: chips('economy'), seed };
 }
 function applyParams(p) {
   $('style').value = p.style; fillChips();
+  if (p.age) setChips('age', p.age);
   $('theme').value = p.theme; setChips('size', p.size); setChips('location', p.location); setChips('economy', p.economy);
   guard(); tips();
 }
@@ -335,7 +350,7 @@ const rerollLink = (part, what) => `<button type="button" class="link-btn" data-
 function render() {
   const o = last;
   let h = `<div class="res-head"><div class="res-name"><h2 class="res-title">${esc(o.name)}</h2>${o.unique ? `<span class="chit" title="A unique place: ${esc(o.economy.label)} and ${esc(SHORT[o.location.key] || o.location.label)} do not usually go together">Unique</span>` : ''}${rerollLink('name', 'the name')}</div>
-    <p class="meta">${esc(o.size.label)} &middot; ${fmt(o.people.reduce((t, x) => t + x.count, 0))} people in ${fmt(o.households)} households &middot; ${esc(o.styleLabel)}, ${esc(o.themeLabel)}</p></div>`;
+    <p class="meta">${esc(o.size.label)} &middot; ${fmt(o.people.reduce((t, x) => t + x.count, 0))} people in ${fmt(o.households)} households &middot; ${esc(o.styleLabel)}${o.age ? ` (${esc(o.age.label)}${o.norse ? ', a Norse place' : ''})` : ''}, ${esc(o.themeLabel)}</p></div>`;
   h += `<div class="facts">
     <p><span><b>Where</b>${o.unique ? smallChit('this economy does not usually go with this place') : ''} ${esc(o.location.label)}. ${esc(o.location.text)}</span>${o.p.location === 'any' || o.version >= 2 ? rerollLink('where', 'where it sits (buildings that need a river or coast follow)') : ''}</p>
     <p><span><b>Lives on</b>${o.unique ? smallChit('this economy does not usually go with this place') : ''} ${esc(o.economy.label)}. ${esc(o.economy.text)}</span>${o.p.economy === 'any' || o.version >= 2 ? rerollLink('economy', 'what it lives on (its trades follow)') : ''}</p>

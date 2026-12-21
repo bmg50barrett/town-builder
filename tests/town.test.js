@@ -11,7 +11,7 @@ const fail = (msg) => { failures++; if (failures < 30) console.log('  FAIL ' + m
 for (const [sk, style] of Object.entries(Town.STYLES)) {
   const sizes = Object.keys(style.sizes).length;
   for (const [tk, theme] of Object.entries(Town.THEMES)) {
-    const all = [...style.buildings, ...theme.buildings];
+    const all = [...style.buildings, ...((theme.byStyle || {})[sk] || theme).buildings]; // a theme can have its own places for a style
     const ids = all.map((b) => b.id);
     if (new Set(ids).size !== ids.length) fail(`${sk}+${tk}: building ids repeat`);
     for (const b of all) {
@@ -44,16 +44,25 @@ for (const style of Object.keys(Town.STYLES)) for (const theme of Object.keys(To
     const homes = o.groups.find((g) => g.key === 'homes');
     if (!homes) fail(`${id}: no homes`);
     for (const g of o.groups) for (const it of g.items) if (!(it.count > 0)) fail(`${id}: ${it.id} has count ${it.count}`);
-    if (o.size.key !== 'hamlet' && !o.groups.some((g) => g.items.some((it) => /church|chapel|cathedral/i.test(it.name)))) fail(`${id}: a ${o.size.key} with no church`);
+    if (style === 'hma' && o.size.key !== 'hamlet' && !o.groups.some((g) => g.items.some((it) => /church|chapel|cathedral/i.test(it.name)))) fail(`${id}: a ${o.size.key} with no church`);
     if (['smalltown', 'largetown', 'city'].includes(o.size.key) && !o.groups.some((g) => g.items.some((it) => it.id === 'market'))) fail(`${id}: a town with no market`);
     // a Where line that names a church, a harbor or a bridge gets one, and one that rules them out has none
     const has = (re) => o.groups.some((g) => g.items.some((it) => re.test(it.id)));
     const where = o.location.text;
     if (/\bchurch\b/.test(where) && !has(/church|chapel|cathedral/)) fail(`${id}: Where names a church the town lacks`);
-    if (/harbor/.test(where) && !/no natural harbor/.test(where) && !has(/harbor/)) fail(`${id}: Where names a harbor the town lacks`);
+    if (style === 'hma' && /harbor/.test(where) && !/no natural harbor/.test(where) && !has(/harbor/)) fail(`${id}: Where names a harbor the town lacks`);
     if (/no natural harbor/.test(where) && has(/harbor/)) fail(`${id}: Where rules out a harbor the town has`);
-    if (/by the bridge|stone bridges|stone bridge older/.test(where) && !has(/bridge/)) fail(`${id}: Where names a bridge the town lacks`);
+    if (/by the bridge|stone bridges|stone bridge older|Roman stone bridge|timber bridge/.test(where) && !has(/bridge/)) fail(`${id}: Where names a bridge the town lacks`);
     if (/no bridge or ford/.test(where) && has(/bridge|ford/)) fail(`${id}: Where rules out a bridge the town has`);
+    if (o.age) { // Early Middle Ages: nothing from outside the town's age (docs/styles/early-middle-ages.md)
+      const ids = o.groups.flatMap((g) => g.items.map((it) => it.id));
+      if (o.age.key === 'settlement' && ids.some((x) => /minster|church|mint|market|burh_walls|water_mill|cross|shrine/.test(x))) fail(`${id}: a Settlement age place with a church, mint, market or mill`);
+      if (o.age.key !== 'settlement' && ids.some((x) => /heathen_temple|sacred_grove/.test(x))) fail(`${id}: a heathen temple after the Settlement age`);
+      if (!Town.STYLES.ema.sizes[o.size.key].ages.includes(o.age.key)) fail(`${id}: a ${o.size.key} in the ${o.age.key} age`);
+      if (/castle|knight|guild|windmill|friar|slave|gunpowder|tavern|\binn\b|mayor|burgess/i.test(text)) fail(`${id}: a word from a later age`);
+      if (o.norse !== /Norse|jarl/.test(o.lordship.label)) fail(`${id}: Norse place and lordship do not agree`);
+      if (o.size.key === 'wic' && !['coast', 'river'].includes(o.location.key)) fail(`${id}: a wic away from the water`);
+    }
     if (o.version >= 3 && o.people.reduce((t, x) => t + x.count, 0) !== o.population) fail(`${id}: People rows do not add up to the population`);
     // the same code builds the same town, by code and by link
     if (Town.markdown(Town.build(Town.parseCode(o.code))) !== Town.markdown(o)) fail(`${id}: the code does not rebuild the town`);
@@ -117,6 +126,25 @@ for (let i = 0; i < 40; i++) {
   if (all.code !== Town.build({ seed: 'a' }).code) fail('every chip on should read as Any');
 }
 
+// version 6: Early Middle Ages ages are picked like sizes; the picks travel in the code and link
+{
+  const ages = Object.keys(Town.STYLES.ema.ages);
+  for (let i = 0; i < 300; i++) {
+    const age = ages.filter((_, k) => ((i + k * 5) % 3) <= (i % 2));
+    const o = Town.build({ style: 'ema', age, seed: 'ag' + i });
+    if (!age.includes(o.age.key)) fail(`${o.code}: age ${o.age.key} outside the picks ${age}`);
+    if (Town.markdown(Town.build(Town.parseCode(o.code))) !== Town.markdown(o)) fail(`${o.code}: the code does not rebuild`);
+    if (Town.markdown(Town.build(Town.parseLink(o.link))) !== Town.markdown(o)) fail(`${o.link}: the link does not rebuild`);
+    for (const part of Town.PARTS) {
+      const r = Town.reroll(o, part);
+      if (r.age.key !== o.age.key || r.norse !== o.norse) fail(`${r.code}: rerolling ${part} changed the age`);
+      if (Town.markdown(Town.build(Town.parseCode(r.code))) !== Town.markdown(r)) fail(`${r.code}: a reroll code does not rebuild`);
+    }
+  }
+  if (Town.build({ style: 'ema', version: 5, seed: 'x' }).version !== 6) fail('an Early Middle Ages town must be version 6 or later');
+  if (Town.build({ style: 'ema', size: 'wic', age: 'viking', seed: 'x' }).age.key !== 'viking') fail('the age pick should win over a size it cannot have');
+}
+
 const tilde = Town.build({ seed: 'a~b1' });
 if (Town.markdown(Town.build(Town.parseCode(tilde.code))) !== Town.markdown(tilde)) fail('a seed with a ~ did not survive the code');
 
@@ -134,6 +162,11 @@ const pinned = fs.existsSync(pinFile) ? JSON.parse(fs.readFileSync(pinFile, 'utf
 const sample = (v) => Array.from({ length: 40 }, (_, i) => {
   const sizes = ['any', ...Object.keys(Town.STYLES.hma.sizes)];
   const multi = v >= 4 && i % 4 === 3 ? { location: ['hills', 'coast'].slice(0, 1 + (i % 2)), economy: ['fishing', 'mining', 'trade'].slice(0, 1 + (i % 3)) } : {};
+  if (v >= 6 && i % 2 === 1) { // version 6 on: half the pins are Early Middle Ages towns
+    const ages = ['any', 'settlement', 'conversion', 'viking', 'conversion-viking'];
+    const o = Town.build({ version: v, style: 'ema', age: ages[i % ages.length], seed: 'pin' + i });
+    return { code: o.code, text: Town.markdown(o) };
+  }
   const o = Town.build(Object.assign({ version: v, seed: 'pin' + i, size: sizes[i % sizes.length] }, multi));
   return { code: o.code, text: Town.markdown(o) };
 });

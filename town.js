@@ -21,7 +21,7 @@
 (function (root) {
 'use strict';
 
-const VERSION = 5; // the newest generator version
+const VERSION = 6; // the newest generator version
 // Version history (each one keeps building its old towns exactly):
 // 1 (2026-12-20): first release.
 // 2 (2026-12-20): varied details for Where, Lives on, Held by and Magic (DETAILS tables, MAGIC lists).
@@ -30,6 +30,8 @@ const VERSION = 5; // the newest generator version
 // 4 (2026-12-20): Size, Location and Economy take several picks ('village-smalltown'), one chosen at random; a
 //   location or economy that does not fit is allowed (o.unique) instead of being moved.
 // 5 (2026-12-20): unique places get their own Where, Lives on, Held by and Magic (HMA_UNIQUE).
+// 6 (2026-12-21): the Early Middle Ages style (ema), with ages (Settlement, Conversion, Viking and burh), Norse places
+//   and the fens. High Middle Ages towns build as in version 5.
 
 // ---------- seeded randomness ----------
 function hashStr(str) { // string -> 32-bit seed (xmur3)
@@ -746,12 +748,434 @@ const HMA_PEOPLE = {
     ['The poor and beggars', 10], ['Merchants and their households', 6], ['Clergy, monks and friars', 5], ['Nobles, knights and their households', 3]]
 };
 
+// ================================================================================================================
+// Style: Early Middle Ages (version 6 on)
+// ================================================================================================================
+// Brief: docs/styles/early-middle-ages.md (approved by Nick 2026-12-21). Tables from the review sheets in project files
+// (town/ema-*-drafts.csv), approved 2026-12-21. Every entry may carry `ages`: the ages it belongs to (all when left out).
+const EMA_AGES = {
+  settlement: { label: 'Settlement age', years: 'c. 475 to 600', weight: 25, text: 'Pagan settlers among the Roman ruins: hamlets of halls and sunken huts, no churches, no coins.' },
+  conversion: { label: 'Conversion age', years: 'c. 600 to 800', weight: 35, text: 'Minsters and royal halls, trading places on the coasts, the first silver coins.' },
+  viking: { label: 'Viking and burh age', years: 'c. 800 to 1000', weight: 40, text: 'Viking raids and Norse settlers, walled burhs with mints and markets, the first villages and open fields.' }
+};
+const EMA_ECONOMY_TEXT = {
+  farming: ["Barley, oats and rye from the infields, and cattle on the common.", "Every family grows grain, keeps a cow and fattens a pig; there is little to sell and little need to.", "The harvest feeds the {size} and the lord's food rent, with a little left over in a good year.", "The plough oxen are the {size}'s greatest treasure, shared between neighbors at ploughing time."],
+  herding: ["Cattle and sheep graze the uplands in summer and come down to the byres in winter.", "Wealth here is counted in cattle, and a feud over a stolen heifer can last a generation.", "Herders drive the flocks to the high pastures each spring and live in shielings until autumn."],
+  fishing: ["Fish weirs and eel traps; some rents are paid in eels by the thousand.", "The boats go out at dawn and the catch is smoked over the hearth.", "Herring in season, eels all year, and seals and wildfowl when the fish fail."],
+  woodland: ["Timber, charcoal, honey and wax, and pigs fattened on the acorns.", "Pigs by the hundred root in the woods, and the lord counts the woods by how many pigs the woods can feed.", "Woodcutters and charcoal burners work the woods, and carts of timber go to the halls and the burhs."],
+  iron: ["Bog ore dug from the marshes and smelted in clay furnaces in the woods.", "The smiths of the {size} are famous, and lords send for their blades.", "Slag heaps grow beside the bloomeries, and the charcoal burners can hardly keep up."],
+  salt: ["Brine boiled in lead pans over wood fires; the salt pays the rent.", "Salt goes out by pack-horse on the saltways to every hall within a week's ride.", "The brine spring belongs to the king, who leases the right to boil the salt."],
+  trade: ["Ships from Frisia and the Rhineland bring wine, pots and quernstones, and leave with wool, hides and tin.", "Merchants come from across the sea and pay the king's toll on every cargo.", "Furs, walrus ivory and amber from the north are traded here for silver and fine cloth.", "Silver pennies change hands at the market, and the moneyer is the richest man in the {size}."],
+  rents: ["Food rents from every farm for miles around come here: bread, ale, cheese, honey, cattle and pigs.", "The king's household arrives each winter and eats the year's food rent in a month.", "Tribute flows in to the hall from a dozen hamlets, and the lord feeds a hundred spearmen on the tribute."],
+  raiding: ["The boats go raiding each summer, and come back with silver, cattle and captives to ransom.", "Neighbors pay tribute to be left alone, and the {size} grows rich on the payments.", "Half the men are away on the whale-road every summer, and the women run the farms."],
+};
+const EMA_LORDSHIP_TEXT = {
+  warband: ["{lord} and a band of sworn spearmen hold the {size} by the sword, and the farmers feed the hall in return for protection.", "{lord} led the first boats up the river two generations ago; the household still tells the tale at every feast.", "{lord} is a petty king in all but name, and takes tribute from every farm within a day's ride."],
+  thegn: ["{lord} holds the {size} as a thegn of the king, by a charter written in a book.", "{lord} rose from a ceorl's son to a thegn, and built the bell-house and gate to prove the rank.", "{lord} holds five hides here and rides to the king's hall each Easter to sit in council."],
+  king: ["The {size} belongs to the king. A reeve gathers the food rent, and the king's household eats the food rent on the spot when the court passes through.", "The king stays at the hall for a few weeks each year; the rest of the year the reeve rules.", "The king's reeve runs the {size} and answers for every cow and every sheaf."],
+  minster: ["The {size} was given to the minster of {saint} by a dying king, and the minster's reeve collects the rents.", "The abbess of {saint}'s minster holds the {size}; the abbess is the king's kinswoman, and nobody crosses her.", "The clergy of {saint} hold the {size} and are gentler landlords than most, but strict about tithes."],
+  ealdorman: ["The {size} is one of many estates of the ealdorman, who rules the shire for the king and is never seen here; the reeve runs the {size}.", "The ealdorman's steward rides in twice a year to count the herds.", "The ealdorman holds the {size} and lends the hall to whichever thegn pleases the ealdorman most."],
+  jarl: ["{lord}, a Norse hold, took the {size} by the sword and shares out the land among the crew.", "{lord} is a jarl who settled here with the army and now farms like everyone else, under the law of the Danes.", "The {size} answers to {lord} and the wapentake court; English and Norse neighbors marry and quarrel in equal measure."],
+  wic: ["A king's reeve keeps the peace on the beach and takes a toll on every ship that lands.", "The wic belongs to the king, who protects foreign traders in return for a share of every sale.", "The wic sits on the edge of two kingdoms, and both kings' reeves claim the toll."],
+  burh: ["The king built the burh to hold back the raiders. A port-reeve rules the streets, and the landholders of the shire owe men for the walls.", "The burh was a Roman town once; the king had the old walls patched and the streets laid out again.", "Æthelflæd raised the burh in a single summer, and the burh has stood every attack since."],
+  norse_burh: ["One of the boroughs of the Danes: the army's jarls rule the {size}, and lawmen keep the law of the Danes.", "The {size} changed hands three times in a lifetime, between English kings and Norse jarls; the coins carry whichever name is in power.", "Norse kings rule the {size} and mint their own pennies, with a raven on one side and a cross on the other."],
+};
+const EMA_LORDSHIP_LABELS = {"warband": "A war-leader's household", "thegn": "A thegn's estate", "king": "The king's estate", "minster": "The minster's land", "ealdorman": "An ealdorman's estate", "jarl": "A Norse jarl or hold", "wic": "A king's trading place", "burh": "A king's burh", "norse_burh": "A Norse borough"};
+const EMA_LOW_MAGIC = [
+  {text: "Elves are blamed for every sudden pain, and the {size}'s charm-book has a cure for elf-shot."},
+  {text: "The barrows on the hill belong to the old kings, and nobody walks on the barrows after dark."},
+  {text: "Folk say giants built the stone ruins nearby, and that the giants are only sleeping."},
+  {text: "A cunning woman reads the weather and the harvest in the flight of birds, and is right more often than not."},
+  {text: "The old gods are close here: offerings hang in the sacred grove, and some say the offerings are taken.", ages: ["settlement"]},
+  {text: "A wandering singer tells of a dragon in the north, and two of the young men have gone to look for the dragon.", ages: ["settlement"]},
+  {text: "The minster's priests drive out spirits with holy water and Latin; the cunning folk do the same with charms, and the two sides do not speak.", ages: ["conversion", "viking"]},
+  {text: "A saint's bones work a true healing now and then, and pilgrims come from three kingdoms.", ages: ["conversion", "viking"]},
+  {text: "The Norse settlers cast runes before every voyage, and the runes are seldom wrong.", ages: ["viking"]},
+  {text: "A seeress came with the Norse ships; the jarl will not raid without her word.", ages: ["viking"]},
+  {text: "Something walks the burh walls on winter nights, and the watch will not go up alone.", ages: ["viking"], only: "big"},
+];
+const EMA_NAMES = {"prefixes": ["Ash", "Oak", "Elm", "Thorn", "Brom", "Cold", "Wal", "Ald", "Stan", "Ox", "Wolf", "Hart", "Raven", "Fern", "Hazel", "Whit", "Black", "Red", "Lang", "Mid", "North", "South", "East", "West", "Kirk", "Cran", "Alder", "Dun", "Rush", "Lea", "Sedge", "Bur", "Eofor", "Æsc", "Wudu", "Ceaster", "Gos", "Swin", "Hwit", "Beo"], "suffixes": {"any": ["tun", "ham", "ingas", "ingham", "leah", "worth", "stede", "feld", "cot", "burna", "dun", "hop", "hyrst", "holt", "wudu"], "river": ["ford", "ey", "burna", "wic", "mere"], "coast": ["mutha", "wic", "sæ", "strand", "næss"], "fens": ["ey", "mere", "fen", "holm"], "burh": ["burh", "byrig", "ceaster"], "wic": ["wic"], "norse": ["by", "thorpe", "thwaite", "toft", "howe", "holm", "kirk"]}, "lords": ["Æthelred", "Æthelstan", "Æthelwulf", "Wulfstan", "Wulfric", "Eadric", "Eadmund", "Leofric", "Leofwine", "Godwine", "Byrhtnoth", "Ceolwulf", "Oswy", "Penda", "Ælfgifu", "Æthelflæd", "Eadgyth", "Wynflæd", "Hild", "Ælfwynn"], "norseLords": ["Thorkell", "Ulf", "Guthrum", "Halfdan", "Sigurd", "Ivar", "Ketil", "Grim", "Orm", "Toki", "Gunnhild", "Ragnhild", "Thora", "Ingrid", "Astrid"], "saints": ["St Cuthbert", "St Aidan", "St Chad", "St Edmund", "St Guthlac", "St Æthelthryth", "St Wilfrid", "St Oswald", "St Hild", "St Alban", "St Columba", "St Peter", "St Mary", "St Andrew", "St Martin"], "halls": ["{lord}'s hall", "the hall by the ash", "the high hall", "the gold hall", "the hall of the hart", "the old hall", "the river hall"]};
+
+const ALL_AGES = Object.keys(EMA_AGES);
+const EMA_SIZES = {
+  hamlet: { word: 'hamlet', label: 'Hamlet', pop: [15, 120], weight: 40, ages: ALL_AGES, text: 'A few farms or one household and its dependents, round a hall-house or two.' },
+  village: { word: 'village', label: 'Village', pop: [120, 400], weight: 25, ages: ['viking'], text: 'A new village of the 900s: a lord\'s hall, a timber church, a mill and open fields.' },
+  estate: { word: 'village', label: 'Estate center', pop: [150, 600], weight: 18, ages: ALL_AGES, text: 'A lord\'s or king\'s hall where the food rents of the country round about come in.' },
+  wic: { word: 'wic', label: 'Wic', pop: [600, 3000], weight: 8, ages: ['conversion'], locations: ['coast', 'river'], text: 'An unwalled trading town on a beach or riverbank, where ships from across the sea land.' },
+  burh: { word: 'burh', label: 'Burh', pop: [600, 5000], weight: 7, ages: ['viking'], text: 'A walled town of earth and timber, with a grid of streets, a mint and a market.' },
+  greatburh: { word: 'burh', label: 'Great burh', pop: [5000, 10000], weight: 2, ages: ['viking'], text: 'One of the great burhs of the land, like London, York or Winchester: many churches, a royal mint, a port.' }
+};
+const EMA_LOCATIONS = {
+  river: { label: 'On a river', tags: ['river', 'water'] },
+  coast: { label: 'On the coast', tags: ['coast', 'water'] },
+  crossroads: { label: 'At a crossroads', tags: ['road', 'crossroads'] },
+  hills: { label: 'In hill country', tags: ['hills'] },
+  forest: { label: 'At the forest edge', tags: ['forest'] },
+  farmland: { label: 'In open farmland', tags: ['plain'] },
+  fens: { label: 'In the fens', tags: ['fens', 'water', 'plain'] }
+};
+const EMA_LOCATION_WEIGHTS = {
+  small: { river: 28, farmland: 20, forest: 15, hills: 12, crossroads: 9, coast: 9, fens: 7 },
+  big: { river: 40, coast: 30, crossroads: 18, hills: 4, forest: 2, farmland: 3, fens: 3 }
+};
+const EMA_ECONOMIES = {
+  farming: { label: 'Mixed farming', tags: ['grain'], where: ['river', 'coast', 'crossroads', 'hills', 'forest', 'farmland', 'fens'] },
+  herding: { label: 'Herding', tags: ['herding'], where: ['hills', 'forest', 'farmland'] },
+  fishing: { label: 'Fishing and eels', tags: ['fishing'], where: ['coast', 'river', 'fens'] },
+  woodland: { label: 'Woodland', tags: ['timber'], where: ['forest'] },
+  iron: { label: 'Iron', tags: ['iron'], where: ['forest', 'hills'] },
+  salt: { label: 'Salt', tags: ['salt'], where: ['coast', 'farmland'] },
+  trade: { label: 'Trade', tags: ['trade'], where: ['coast', 'river', 'crossroads'], from: 'wic', ages: ['conversion', 'viking'] },
+  rents: { label: 'Food rents', tags: ['rents'], where: ['river', 'coast', 'crossroads', 'hills', 'forest', 'farmland', 'fens'], from: 'estate' },
+  raiding: { label: 'Raiding and tribute', tags: ['raiding'], where: ['coast', 'river'], ages: ['viking'], norse: true }
+};
+for (const [k, e] of Object.entries(EMA_ECONOMIES)) { e.text = EMA_ECONOMY_TEXT[k][0]; e.prefer = e.where[0]; }
+// norse: only in Norse places (true) or never in them (false); left out, either
+const EMA_LORDSHIPS = {
+  warband: { sizes: ['hamlet', 'estate'], ages: ['settlement'], weight: 50, norse: false, force: ['hall'] },
+  thegn: { sizes: ['hamlet', 'village', 'estate'], ages: ['conversion', 'viking'], weight: 45, norse: false, force: ['hall'] },
+  king: { sizes: ['hamlet', 'village', 'estate'], weight: 18, norse: false, force: ['hall', 'reeve_house'] },
+  minster: { sizes: ['hamlet', 'village', 'estate'], ages: ['conversion', 'viking'], weight: 15, norse: false, force: ['minster'], forceFrom: 'estate' },
+  ealdorman: { sizes: ['village', 'estate'], ages: ['conversion', 'viking'], weight: 15, norse: false },
+  jarl: { sizes: ['hamlet', 'village', 'estate', 'burh'], ages: ['viking'], weight: 50, norse: true, force: ['hall'] },
+  wic: { sizes: ['wic'], ages: ['conversion'], weight: 50, norse: false, force: ['reeve_house', 'trading_beach'] },
+  burh: { sizes: ['burh', 'greatburh'], ages: ['viking'], weight: 50, norse: false, force: ['burh_walls', 'mint', 'market'] },
+  norse_burh: { sizes: ['burh', 'greatburh'], ages: ['viking'], weight: 50, norse: true, force: ['burh_walls', 'mint', 'market'] }
+};
+for (const [k, l] of Object.entries(EMA_LORDSHIPS)) { l.label = EMA_LORDSHIP_LABELS[k]; l.text = EMA_LORDSHIP_TEXT[k][0]; }
+
+// Who lives there, by age, size and whether the place is Norse. No slaves (Nick, 2026-12-21): villeins and bound servants.
+function emaPeople(ctx) {
+  if (ctx.sizeKey === 'wic') return [['Craftsfolk', 34], ['Traders, boatmen and foreign merchants', 20], ['Laborers and bound servants', 25], ['The reeve\'s men', 6], ['Clergy', 5], ['Others', 10]];
+  if (ctx.sizeKey === 'burh' || ctx.sizeKey === 'greatburh') return [['Craftsfolk', 32], ['Laborers and bound servants', 25], ['Traders and boatmen', 13], ['Landholders with burh plots', 10], ['The reeve\'s men and the garrison', 8], ['Clergy', 7], ['Others', 5]];
+  if (ctx.age === 'settlement') return [['Free farmers and their families', 55], ['Bound servants of the hall', 15], ['Craftsfolk', 8], ['The lord\'s household and sworn spearmen', 15], ['Others', 7]];
+  if (ctx.norse) return [['Sokemen: free men under the lord\'s court', 35], ['Ceorls and Norse free farmers', 20], ['Villeins: unfree tenants who owe the lord work', 15], ['Bound servants of the hall', 8], ['Craftsfolk', 8], ['The jarl\'s household and crew', 10], ['Clergy', 2], ['Others', 2]];
+  return [['Ceorls: free farmers on about one hide', 40], ['Villeins: unfree tenants who owe the lord work', 20], ['Bound servants of the hall', 12], ['Craftsfolk', 8], ['The lord\'s household and armed retainers', 10], ['Clergy', 4], ['Others', 6]];
+}
+
+// Homes, counted from the households.
+function emaHomes(ctx) {
+  const rnd = ctx.stream('homes', 'homes');
+  const h = ctx.households;
+  const out = [];
+  let left = h;
+  if (ctx.norse) {
+    const n = Math.max(1, Math.round(h * (0.3 + 0.2 * rnd())));
+    out.push({ id: 'longhouses', name: 'Norse longhouses', count: n, note: 'Long houses with curved walls and a boat-shaped roof.' });
+    left -= n;
+  }
+  if (ctx.age !== 'viking') {
+    const huts = Math.max(1, Math.round(left * (0.3 + 0.25 * rnd())));
+    if (left - huts > 0) out.unshift({ id: 'hall_houses', name: 'Hall-houses', count: left - huts, note: 'Rectangular timber houses, family and beasts under one thatch.' });
+    out.push({ id: 'sunken_huts', name: 'Sunken huts', count: huts, note: 'Huts dug half into the ground over a cellar pit, floored with planks.' });
+  } else if (left > 0) out.unshift({ id: 'hall_houses', name: 'Hall-houses', count: left, note: 'Rectangular timber houses, family and beasts under one thatch.' });
+  return out;
+}
+
+// Name endings: a wic is always a -wic, a burh often a -burh, a Norse place often a -by or -thorpe.
+function emaSuffix(ctx, rnd) {
+  const n = ctx.names.suffixes;
+  if (ctx.sizeKey === 'wic') return pick(rnd, n.wic);
+  const r = rnd();
+  if ((ctx.sizeKey === 'burh' || ctx.sizeKey === 'greatburh') && r < 0.5) return pick(rnd, n.burh);
+  if (ctx.norse && r < 0.55) return pick(rnd, n.norse);
+  const own = n[ctx.nameLocationKey] || [];
+  return rnd() < 0.5 && own.length ? pick(rnd, own) : pick(rnd, n.any);
+}
+
+// Where it sits: the High Middle Ages lines that fit the era (some edited, some only in later ages), and new ones.
+const EMA_WHERE = {
+  river: [
+    {label: "On the bank of a river", text: "The {size} stands over the riverbank, the landing stages pushing out into the rushing water."},
+    {label: "On both banks of a river", text: "The {size}'s buildings crowd both sides of a narrow, fast stretch of river: easy to cross by the bridge, hazardous by boat.", ages: ["conversion", "viking"], force: ["timber_bridge"]},
+    {label: "At a river ford", text: "The {size} grew up at the one place for miles where carts can wade across the shallow crossing.", only: "small"},
+    {label: "In a river bend", text: "The river loops round the {size} on three sides, a moat the {size} never had to dig."},
+    {label: "Where two rivers meet", text: "The {size} sits on a tongue of land where a small river joins a greater one."},
+    {label: "On a river", text: "The {size} rises on a low bluff above the water-logged meadows, safe from all but the worst floods."},
+    {label: "On a river", text: "A low-lying {size} whose meadows flood every spring and leave rich silt behind."},
+    {label: "On a slow river", text: "The river here is wide, brown and lazy, and boats are poled up the river to the {size}'s timber wharves.", ages: ["conversion", "viking"]},
+    {label: "On a river", text: "The river drops over a run of shallow falls beside the {size}, and the water is never still."},
+    {label: "At the head of the barges", text: "Boats can come up the river no farther than the {size}; above the {size} the river turns shallow and rocky.", only: "big"},
+    {label: "On a river", text: "The {size} huddles behind an earthen flood bank, lower than the river in spring."},
+    {label: "On a wide river", text: "The river is wide and deep here, with no bridge or ford for miles in either direction.", only: "small", ban: ["timber_bridge", "ford"]},
+    {label: "On a river", text: "The houses back onto the water, and every house has steps down to a boat."},
+    {label: "Below a weir", text: "A great weir spans the river above the {size}, and the water runs white below the weir.", ages: ["conversion", "viking"]},
+    {label: "On a river cliff", text: "The {size} perches on a red sandstone cliff above a deep, slow pool."},
+    {label: "In a river gorge", text: "The river cuts a deep gorge here, and the {size} clings to both sides of the gorge.", only: "big", ages: ["conversion", "viking"], force: ["timber_bridge"]},
+    {label: "Among river islets", text: "Below the {size} the river splits around a string of willow-covered islets."},
+    {label: "On a marshy river", text: "The river spreads into reed beds here, and the {size} sits on the only dry ground."},
+    {label: "On a river", text: "A Roman stone bridge, half fallen and patched with timber, still carries the road over the river and into the {size}.", force: ["timber_bridge"]},
+    {label: "By a river wharf", text: "The river banks below the {size} are faced with timber revetments to form a long wharf.", only: "big", ages: ["conversion", "viking"]},
+    {label: "On a winding river", text: "The river winds so much near the {size} that a boat travels three miles to go one."},
+    {label: "On a river", text: "Willows line the river banks, and their roots hold the soft earth together.", only: "small"},
+    {label: "On a clear river", text: "The river runs fast and clear over gravel beds, cold even in summer.", only: "small"},
+    {label: "At a river ford", text: "A paved ford crosses the river at low water; at high water the ford disappears completely.", only: "small", force: ["ford"]},
+    {label: "On a river", text: "A steep, wooded bank rises on the far side of the river, facing the {size}."},
+    {label: "On a river", text: "Mist lies on the river every morning until the sun burns the mist away at noon."},
+    {label: "On a tidal river", text: "The tide reaches this far upriver, and twice a day the boats at the {size} sit on the mud."},
+    {label: "On a narrow river", text: "The river narrows to a deep channel at the {size}, barely wide enough for two boats to pass.", only: "big"},
+    {label: "On a braided river", text: "The river breaks into many channels across a wide gravel plain, shifting course after every flood."},
+    {label: "Beside a Roman town", text: "The {size} huddles in one corner of a walled Roman town, and the rest is ruins and gardens."},
+    {label: "On a river", text: "The river is the only road; the woods on both banks are too thick to cross on foot."}
+  ],
+  coast: [
+    {label: "On the coast", text: "The {size} sits alone on the sandy shore of the sea.", only: "small"},
+    {label: "On the coast", text: "The {size} sits a mile back from the shore, with paths leading down to the landing beach."},
+    {label: "On the coast", text: "The {size} is nestled between sand dunes on a quiet stretch of beach.", only: "small"},
+    {label: "On a sheltered bay", text: "The {size}'s harbor lies in the crook of a bay, out of the worst of the winter gales."},
+    {label: "At a river mouth", text: "The {size} sits where a river meets the sea, and the strand is busy with river boats and seagoing ships alike.", tags: ["river"]},
+    {label: "On the cliffs", text: "The {size} clings to the top of high cliffs, and a steep stair cut in the rock leads down to the boats."},
+    {label: "In a cove", text: "The {size} is tucked into a narrow cove, with the boats drawn up on the shingle below the cottages.", only: "small"},
+    {label: "On a headland", text: "The {size} stands on a windswept headland, and the church tower is a landmark for ships.", ages: ["viking"], force: ["estate_church"]},
+    {label: "On the coast", text: "Every house in the {size} faces away from the sea, turning a blank wall to the wind."},
+    {label: "On a shingle beach", text: "The shore is steep shingle, with no natural harbor for miles.", only: "small", ban: ["wharf"]},
+    {label: "On an estuary", text: "The {size} looks out over wide mudflats that become a sea twice a day.", tags: ["river"]},
+    {label: "On a tidal island", text: "At low tide a causeway joins the {size} to the mainland; at high tide the {size} is an island.", only: "small"},
+    {label: "On the coast", text: "A rocky point juts out beside the {size}, with a beacon fire on the highest rock.", only: "big"},
+    {label: "On a rocky shore", text: "Black rocks guard the shore, and the safe channel in is narrow and winding."},
+    {label: "On the coast", text: "The landing beach silts up a little more each year, and the sea draws farther back from the old landing place.", only: "big"},
+    {label: "On a salt marsh", text: "The {size} sits on a low island in the salt marsh, linked to the land by a raised track."},
+    {label: "Behind sandbanks", text: "Sandbanks shift offshore with every storm, and the channel is never the same two years running."},
+    {label: "On a sea loch", text: "The {size} sits at the head of a long, deep inlet that runs far inland between hills."},
+    {label: "Among the dunes", text: "Sand blows in from the dunes and piles against the walls of the {size}.", only: "small"},
+    {label: "On a long beach", text: "A beach of white sand runs for miles, and the {size} sits at the one place where boats can land."},
+    {label: "On a deep harbor", text: "A deep natural harbor lies below the {size}, sheltered by two arms of land.", only: "big"},
+    {label: "On the coast", text: "The sea is eating the cliff, and a whole street of the {size} has fallen into the sea within living memory."},
+    {label: "On a lagoon", text: "A long spit of sand shelters a calm lagoon where the {size}'s boats ride at anchor."},
+    {label: "On a rocky shore", text: "Tide pools and wet rocks stretch out from the {size} at low tide."},
+    {label: "Below the cliffs", text: "The {size} shelters at the foot of tall cliffs, out of the wind, with the sea at the doorsteps.", only: "small"},
+    {label: "On a bluff", text: "The {size} stands on a high bluff, with the sea on three sides."},
+    {label: "On the coast", text: "A small stream runs down through the {size} to the beach.", only: "small", tags: ["stream"]},
+    {label: "On the coast", text: "A ruined watchtower stands on the point above the {size}."},
+    {label: "On a trading strand", text: "A long, gently shelving strand lets ships be run straight up onto the beach below the {size}."},
+    {label: "On the coast", text: "A sheltered creek winds inland from the sea, deep enough to hide a ship from the open water."}
+  ],
+  crossroads: [
+    {label: "At a crossroads", text: "Two old roads meet in the middle of the {size}."},
+    {label: "On an old road", text: "The {size} strings out along a paved road built by a forgotten empire."},
+    {label: "At a crossroads", text: "A stone cross marks where the drovers' road crosses the king's highway.", ages: ["conversion", "viking"]},
+    {label: "At a crossroads", text: "Four roads meet at the {size}'s green."},
+    {label: "On a pilgrim road", text: "A pilgrim road climbs through the {size} toward a distant shrine in the hills.", ages: ["conversion", "viking"]},
+    {label: "On the king's highway", text: "The highway runs straight as an arrow through the {size}.", only: "big"},
+    {label: "At a crossroads", text: "Five roads meet at the {size}, fanning out like the fingers of a hand."},
+    {label: "On a drove road", text: "A broad drove road, churned to mud, runs through the {size}."},
+    {label: "At a road fork", text: "Two roads meet at a sharp angle, leaving a wedge of land where the {size} grew up.", only: "big"},
+    {label: "On a salt road", text: "An old salt road crosses a stream at the {size} by a narrow timber bridge.", ages: ["conversion", "viking"], tags: ["stream"]},
+    {label: "On an old road", text: "The old paved road is broken and sunken near the {size}, the stones heaved up by tree roots.", only: "small"},
+    {label: "At a crossroads", text: "The crossroads lies just outside the {size}, on a bare rise."},
+    {label: "On a busy road", text: "Roads run out of the {size} in every direction across open country."},
+    {label: "At a road junction", text: "A track from the coast joins the old paved road inland at the {size}.", only: "big"},
+    {label: "On a hollow way", text: "The road has worn so deep near the {size} that the hedges meet overhead.", only: "small"},
+    {label: "At a crossroads", text: "The roads meet in a wide open space that the {size} grew up around."},
+    {label: "On a lonely road", text: "The {size} lies on a lonely stretch of road, far from any other settlement."},
+    {label: "At a crossroads", text: "A ruined milestone from the old empire still gives the distance to a city that no longer exists."},
+    {label: "On a ridgeway", text: "The {size} sits where a road along the ridge meets a road climbing out of the valley."},
+    {label: "At a crossroads", text: "The roads meet on a broad, flat common at the edge of the {size}."},
+    {label: "On a sunken road", text: "The road narrows between steep banks at each end of the {size}."},
+    {label: "By a roadside spring", text: "The {size} stands at the only spring for a day's walk along the road.", only: "small", tags: ["stream"]},
+    {label: "At a crossroads", text: "The crossroads outside the {size} sits in a dark hollow, overhung by old trees.", only: "small"},
+    {label: "On a border road", text: "The road climbs out of the {size} toward the border hills.", only: "big"},
+    {label: "At a crossroads", text: "A carved stone cross stands at the junction.", ages: ["conversion", "viking"]},
+    {label: "On a busy road", text: "The road is the {size}'s main street, with houses set end-on along both sides.", only: "big"},
+    {label: "At a crossroads", text: "The roads cross on a bare heath, and the {size} is the only shelter for miles."},
+    {label: "On a causeway road", text: "Raised causeways carry the roads across wet ground into the {size}."},
+    {label: "At a crossroads", text: "Every road out of the {size} passes through a cutting in a low ridge."},
+    {label: "At a hub of roads", text: "Roads come into the {size} from every farm and village around, like the spokes of a wheel."},
+    {label: "On a Roman road", text: "The {size} sits beside a Roman road, but turns away from the road, set back behind the trees."},
+    {label: "At a crossroads", text: "A ridgeway older than the Romans crosses a Roman road at the {size}."}
+  ],
+  hills: [
+    {label: "In hill country", text: "The {size} sits in a sheltered valley among hills and moorland."},
+    {label: "On a hilltop", text: "The {size} crowns a steep hill and can be seen for miles."},
+    {label: "On a hillside", text: "The houses climb the slope in terraces, and every street in the {size} is a stair."},
+    {label: "In a high valley", text: "The {size} lies at the head of a narrow valley and is cut off when the winter snows come."},
+    {label: "Below a mountain pass", text: "The {size} sits at the foot of a high mountain pass, where the road starts to climb.", tags: ["road"]},
+    {label: "On a ridge", text: "The {size} strings out along a narrow ridge, with steep drops on both sides."},
+    {label: "In a dale", text: "The {size} lies in a green dale, with turf banks climbing the fellsides behind."},
+    {label: "Below an old hillfort", text: "The grass-grown ramparts of a hillfort older than memory loom above the {size}."},
+    {label: "On the moors", text: "The {size} stands alone on the high moor, the houses low and built of grey stone against the wind.", only: "small"},
+    {label: "By a hill stream", text: "A fast stream tumbles down through the middle of the {size} under a dozen little bridges.", tags: ["stream"]},
+    {label: "On a spur", text: "The {size} sits on a spur of rock above two valleys, a natural fortress."},
+    {label: "Below a crag", text: "A great crag hangs over the {size}, and fallen boulders lie in the fields below."},
+    {label: "In hill country", text: "The fields around the {size} are small and stony, cleared by hand over a hundred years.", only: "small"},
+    {label: "In a steep valley", text: "The valley is so steep that the sun leaves the {size} by midafternoon."},
+    {label: "On a hill", text: "The {size} spills down a steep slope from the summit of a hill.", only: "big"},
+    {label: "In the foothills", text: "The {size} lies where the farmland ends and the hills begin."},
+    {label: "Below high pastures", text: "High summer pastures rise above the {size}, bare of trees.", only: "small"},
+    {label: "By a hill lake", text: "The {size} sits on the shore of a cold, deep lake in the hills.", tags: ["stream"]},
+    {label: "In a gorge", text: "A road squeezes through a gorge beside the {size}.", tags: ["road"]},
+    {label: "In hill country", text: "Mist rolls down from the tops most mornings, and the {size} disappears in the mist."},
+    {label: "On a steep slope", text: "The {size} is built on a slope so steep that the lowest roofs are level with the highest doorsteps.", only: "small"},
+    {label: "In hill country", text: "Old mine shafts dot the hills around the {size}. Some are sealed, some are not."},
+    {label: "By a waterfall", text: "A waterfall drops beside the {size}, and the roar of the falls is never quiet.", tags: ["stream"]},
+    {label: "On a high plateau", text: "The {size} sits on a high, flat plateau where the wind never stops."},
+    {label: "In hill country", text: "Stone circles and burial cairns crown the hills around the {size}."},
+    {label: "In a sheltered combe", text: "The {size} hides in a deep, wooded combe, invisible from the hills above.", only: "small"},
+    {label: "Under the mountains", text: "Snowy peaks rise behind the {size}, and the meltwater runs past every spring."},
+    {label: "In hill country", text: "Hill farms are scattered for miles across the lower slopes around the {size}.", only: "small"},
+    {label: "On a terraced hillside", text: "The slopes around the {size} are cut into terraced fields, the work of generations."},
+    {label: "In hill country", text: "The {size} sits below the ramparts of an old hillfort, where folk run when raiders come."},
+    {label: "In hill country", text: "A ruined Roman fort guards the valley below the {size}, the stone gateways still standing."}
+  ],
+  forest: [
+    {label: "At the forest edge", text: "The {size}'s fields were cut from the edge of a great forest, and the forest creeps back every year."},
+    {label: "In a forest clearing", text: "The {size} sits in a wide clearing, the trees pressing in on every side."},
+    {label: "At the forest edge", text: "The great forest begins at the last field of the {size}."},
+    {label: "Deep in the woods", text: "Old woodland walls the {size} in; the only ways out are a cart track and the charcoal burners' paths.", only: "small"},
+    {label: "At the forest edge", text: "The {size} is built almost entirely of timber from the surrounding woods."},
+    {label: "In an assart", text: "The newest fields are still full of stumps, cleared from the forest within living memory.", only: "small"},
+    {label: "In oak woods", text: "Oak and beech woods surround the {size}, the ground thick with acorns in autumn."},
+    {label: "Beside a great oak", text: "A huge old oak, older than the {size}, stands on the green.", only: "small"},
+    {label: "In a forest valley", text: "A stream runs through a wooded valley, and the {size} follows the stream.", tags: ["stream"]},
+    {label: "In thick woods", text: "Dense thickets of holly and bramble fill the woods around the {size}."},
+    {label: "On a forest road", text: "A narrow road runs through miles of forest to reach the {size}.", tags: ["road"]},
+    {label: "At the forest edge", text: "The forest edge around the {size} is ragged with scrub and young trees."},
+    {label: "In a beech wood", text: "Tall beeches surround the {size}, and in autumn the whole place turns gold.", only: "small"},
+    {label: "By forest glades", text: "Open glades and wide rides cut through the woods near the {size}."},
+    {label: "In the greenwood", text: "The deep woods beyond the {size} are dark, tangled and trackless.", only: "small"},
+    {label: "At the forest edge", text: "The forest is slowly being cleared, and every year the trees stand a little farther from the {size}.", only: "big"},
+    {label: "Below a wooded ridge", text: "A wooded ridge rises behind the {size}, with a cave near the top.", only: "small"},
+    {label: "At the forest edge", text: "Deer paths lead out of the woods right up to the gardens of the {size}."},
+    {label: "By the wildwood", text: "Beyond the managed woods lies ancient wildwood, untouched by any axe."},
+    {label: "In oak woods", text: "Oak woods surround the {size}, heavy and dark in summer.", only: "big"},
+    {label: "In a pine forest", text: "Dark pines surround the {size}, and the air smells of resin."},
+    {label: "In the woods", text: "Tall trees grow right up to the walls of the church.", only: "small", ages: ["conversion", "viking"], force: ["estate_church"]},
+    {label: "In coppiced woods", text: "The woods around the {size} are cut in turn, each patch every dozen years, for poles and firewood."},
+    {label: "At the forest edge", text: "Wolves still roam the deeper forest around the {size} in hard winters."},
+    {label: "By a forest pool", text: "The {size} sits by a dark pool in the woods, said to have no bottom.", only: "small"},
+    {label: "At the forest edge", text: "A broad ditch and bank separate the fields of the {size} from the forest."},
+    {label: "In an old forest", text: "Huge old trees stand among the houses, left standing when the clearing was made.", only: "small"},
+    {label: "Where forest streams meet", text: "Several forest streams meet at the {size}.", only: "big", tags: ["stream"]},
+    {label: "In the woods", text: "Paths lead off into the woods in every direction from the {size}.", only: "small"},
+    {label: "At the forest edge", text: "The forest floor around the {size} lies deep in dry needles and leaves."},
+    {label: "In the wildwood", text: "The forest around the {size} has no end that anyone knows; the {size} is a small clearing in an endless wood."},
+    {label: "At the forest edge", text: "The {size} stands where the old Roman fields have gone back to woodland, the field banks still showing under the trees."}
+  ],
+  farmland: [
+    {label: "In open farmland", text: "The {size} lies in rolling, well-tilled country."},
+    {label: "In open farmland", text: "The fields around the {size} run out flat to the horizon, broken only by hedges and a few lone oaks."},
+    {label: "In a fertile vale", text: "The {size} lies in a broad green vale with the richest soil in the shire."},
+    {label: "In open farmland", text: "The {size} sits on a low rise above the fields, the church tower the tallest thing for miles.", ages: ["viking"], force: ["estate_church"]},
+    {label: "On the edge of the fens", text: "Dry fields lie on one side of the {size}, reed beds and marsh on the other."},
+    {label: "In open farmland", text: "The open fields are striped with hundreds of narrow strips of plough land.", ages: ["viking"]},
+    {label: "On a gentle slope", text: "The fields slope gently south, and the harvest around the {size} is always early."},
+    {label: "On a windy plain", text: "Low rises dot the flat country around the {size}, each one catching the wind."},
+    {label: "In open farmland", text: "Wide fields stretch away from the {size} in every direction.", only: "small"},
+    {label: "On a chalk down", text: "The {size} sits under the bare chalk downs, where the sheep graze above the plough land."},
+    {label: "In open farmland", text: "A wide, open common lies at the edge of the {size}.", only: "small"},
+    {label: "In a wide valley", text: "The {size} lies on the floor of a wide, gentle valley, with fields running up both sides."},
+    {label: "In open farmland", text: "Hedgerows divide the fields, full of blackberries and birds."},
+    {label: "By a village pond", text: "A large pond lies in the middle of the green.", only: "small"},
+    {label: "In open farmland", text: "The ruins of a villa from the old empire lie in a field outside the {size}."},
+    {label: "On a plain", text: "The {size} sits on a wide plain, under a huge sky."},
+    {label: "In rich farmland", text: "The soil around the {size} is deep, dark and heavy."},
+    {label: "In open farmland", text: "A ditch and bank run along the old estate boundary beside the {size}.", only: "small"},
+    {label: "On a heath edge", text: "Good fields lie on one side of the {size} and poor heathland on the other."},
+    {label: "On sandy soil", text: "The light, sandy soil around the {size} drains quickly after rain.", only: "big"},
+    {label: "In open farmland", text: "Larks sing over the fields that roll away from the {size}.", only: "small"},
+    {label: "On a fertile plain", text: "The {size} stands at the center of a wide, fertile plain.", only: "big"},
+    {label: "By a spring", text: "The {size} grew up around a spring that never runs dry, even in the worst summers.", tags: ["stream"]},
+    {label: "In open farmland", text: "The fields come right up to the houses, and there is mud on every doorstep.", only: "small"},
+    {label: "In a broad vale", text: "A slow stream winds through water meadows below the {size}.", tags: ["stream"]},
+    {label: "In open farmland", text: "Orchards cover the sheltered south side of the {size}."},
+    {label: "In open farmland", text: "Old burial mounds dot the fields, ploughed around for a thousand years."},
+    {label: "On a rise", text: "The {size} sits on a low hill in flat country, and the floods have never reached the church.", ages: ["conversion", "viking"], force: ["estate_church"]},
+    {label: "Among low hills", text: "Low, rolling hills break up the fields around the {size}."},
+    {label: "In a hollow", text: "The {size} sits in a shallow hollow, sheltered from the wind.", only: "small"},
+    {label: "In open farmland", text: "The {size} sits among the fields of an old Roman villa, the villa walls now only a bank of rubble."},
+    {label: "In open farmland", text: "Scattered farms dot the land around the {size}, each in a ditched yard of the farmer's own."}
+  ],
+  fens: [
+    {label: "In the fens", text: "The {size} sits on a low island of dry ground in the fens, reached by boat or by a hidden causeway."},
+    {label: "In the fens", text: "Reed beds stretch to the horizon in every direction, broken by meres and slow channels."},
+    {label: "On a fen island", text: "The {size} crowns a gravel island in the marsh, the only dry ground for miles."},
+    {label: "In the fens", text: "Narrow water lanes run between the houses, and every family keeps a flat-bottomed boat."},
+    {label: "On a causeway", text: "A timber causeway on piles runs a mile across the marsh to the {size}."},
+    {label: "On the edge of the fens", text: "Dry fields lie on one side of the {size}, and on the other the fen runs out of sight."},
+    {label: "On a mere", text: "The {size} sits on the shore of a wide, shallow mere, alive with wildfowl."},
+    {label: "In the fens", text: "In winter the fen floods, and the {size} becomes an island for months at a time."},
+    {label: "In the fens", text: "Mist rises off the marsh every evening and hides the {size} from the world."},
+    {label: "In the fens", text: "The ground around the {size} quakes underfoot, and strangers who leave the paths sink."},
+    {label: "In the fens", text: "Peat banks are cut into the drier ground around the {size}."},
+    {label: "On a fen river", text: "A slow fen river winds past the {size} on the way to the sea, carrying boats inland."},
+    {label: "In the fens", text: "Willow and alder carr grow thick around the {size}, dripping and dark."},
+    {label: "In the fens", text: "Old ditches cut by the Romans cross the marsh around the {size}, half silted now."},
+    {label: "In the fens", text: "Eels teem in every ditch around the {size}, and the reeds whisper all night."}
+  ]
+};
+
+// Buildings. at: chance per size (hamlet, village, estate center, wic, burh, great burh), as in HMA_BUILDINGS.
+const EMA_BUILDINGS = [
+  {id: "minster", name: "Minster", group: "religion", ages: ["conversion", "viking"], at: [0, 0.1, 0.7, 0.8, [1, 1, 2], [1, 2, 5]], notes: ["A mother church served by a community of priests, who walk out to preach in the hamlets for miles around.", "A double house of monks and nuns ruled by an abbess of royal blood.", "Timber church, stone altar, and a guest house where travelers sleep on the floor."], named: "church"},
+  {id: "estate_church", name: "Estate church", group: "religion", ages: ["viking"], at: [0.1, 0.85, 0.5, 0, [1, 2, 5], [1, 6, 15]], notes: ["The thegn's own wooden church, built beside the hall; the priest is one of the thegn's household.", "A small stone church of reused Roman brick, the pride of the {size}."], named: "church"},
+  {id: "standing_cross", name: "Standing cross", group: "religion", ages: ["conversion", "viking"], at: [0.3, 0.4, 0.6, 0.3, 0.4, [1, 1, 3]], notes: ["A tall carved stone cross with vines and beasts on the shaft, where the priest preaches before there is a church.", "A cross at the meeting place of the hundred."]},
+  {id: "holy_well", name: "Holy well", group: "religion", ages: ["conversion", "viking"], at: [0.2, 0.25, 0.3, 0.1, 0.15, 0.2], notes: ["A spring blessed by a saint; the water is said to cure sore eyes."]},
+  {id: "saints_shrine", name: "Saint's shrine", group: "religion", ages: ["conversion", "viking"], at: [0, 0.05, 0.3, 0.2, 0.4, [1, 1, 3]], with: ["minster", "estate_church"], notes: ["The bones of a local saint in a painted wooden chest; pilgrims bring candles and leave coins."]},
+  {id: "heathen_temple", name: "Heathen temple", group: "religion", ages: ["settlement"], at: [0.15, 0, 0.3, 0, 0, 0], notes: ["A timber house of the gods with an idol and an altar for the autumn slaughter."]},
+  {id: "sacred_grove", name: "Sacred grove", group: "religion", ages: ["settlement"], at: [0.3, 0, 0.3, 0, 0, 0], notes: ["An old stand of oaks where offerings hang from the branches and no one cuts wood."]},
+  {id: "burial_ground", name: "Burial ground", group: "religion", ages: ["settlement", "conversion", "viking"], at: [0.6, 0.8, 0.8, 0.6, 0.5, 0.5], notesByAge: {settlement: ["Urns of burned bones, and graves with spears, brooches and beads."], conversion: ["Graves laid east to west round the church, with no goods."], viking: ["Graves laid east to west round the church, with no goods."]}},
+  {id: "royal_burial_mounds", name: "Royal burial mounds", group: "religion", ages: ["settlement", "conversion"], at: [0.03, 0, 0.15, 0, 0, 0], notes: ["Great mounds where kings were buried with their ships and treasure."]},
+  {id: "hall", name: "Hall", group: "lord", ages: ["settlement", "conversion", "viking"], at: [[1, 1, 1], [1, 1, 1], [1, 1, 1], 0.2, 0.5, 0.5], notes: ["A long timber hall with a central hearth and benches along the walls; the lord feasts the household here.", "A great hall with carved door posts and gilded beasts on the gable ends."], named: "hall"},
+  {id: "bower", name: "Bower", group: "lord", ages: ["settlement", "conversion", "viking"], at: [0.2, 0.6, 0.9, 0, 0.3, 0.4], with: ["hall"], notes: ["A smaller building beside the hall where the lord's family sleeps."]},
+  {id: "bell_house", name: "Bell-house", group: "lord", ages: ["viking"], at: [0, 0.3, 0.4, 0, 0.3, 0.3], with: ["hall"], notes: ["A timber tower by the hall gate; the bell calls the household and the {size} to arms."]},
+  {id: "hall_enclosure", name: "Hall enclosure", group: "lord", ages: ["settlement", "conversion", "viking"], at: [0.3, 0.6, 0.9, 0, 0, 0], noCount: true, notes: ["A ditch and fence round the hall and the lord's buildings, entered by a guarded gate."]},
+  {id: "burh_walls", name: "Burh walls", group: "lord", ages: ["viking"], at: [0, 0, 0, 0, 1, 1], noCount: true, notes: ["An earth bank and ditch topped with a timber palisade.", "Old Roman walls, patched with timber where the stone has fallen.", "A rampart new-faced with stone, with four gates on the main streets."]},
+  {id: "old_hillfort", name: "Old hillfort", group: "lord", ages: ["settlement", "conversion", "viking"], at: [0.05, 0.05, 0.1, 0, 0.1, 0], needs: ["hills"], notes: ["The ramparts of an old hillfort on the hill above, used as a refuge when raiders come."]},
+  {id: "meeting_place", name: "Meeting place", group: "lord", ages: ["settlement", "conversion", "viking"], at: [0.1, 0.2, 0.5, 0.3, 0.6, 1], noCount: true, notes: ["A mound where the hundred court meets each month under the open sky.", {text: "A thing-mound where the wapentake meets and the lawspeaker recites the law.", norse: true}]},
+  {id: "mint", name: "Mint", group: "lord", ages: ["viking"], at: [0, 0, 0, 0, [0.8, 1, 1], [1, 1, 3]], notes: ["A moneyer strikes silver pennies with the king's head, under the king's reeve's eye."]},
+  {id: "reeve_house", name: "Reeve's house", group: "lord", ages: ["conversion", "viking"], at: [0.1, 0.5, 0.8, 0.7, 1, 1], notes: ["The reeve collects the food rents and keeps the tallies.", "The port-reeve watches the market and takes the king's toll."]},
+  {id: "armory", name: "Armory", group: "lord", ages: ["viking"], at: [0, 0, 0.2, 0, 0.7, 1], notes: ["Spears, shields and helmets for the fyrd, kept by the reeve."]},
+  {id: "watch_beacon", name: "Watch beacon", group: "lord", ages: ["conversion", "viking"], at: [0.05, 0.05, 0.1, 0.2, 0.3, 0.3], needs: ["coast", "hills"], notes: ["A beacon ready to be lit when the raiders' ships are seen."]},
+  {id: "infields", name: "Infields", group: "land", ages: ["settlement", "conversion"], at: [1, 0, 1, 0, 0, 0], noCount: true, notes: ["Small fields round the houses, dunged every year and never left fallow."]},
+  {id: "open_fields", name: "Open fields", group: "land", ages: ["viking"], at: [0.5, 1, 1, 0, 0.6, 0.3], noCount: true, notes: ["Two great fields in strips, newly laid out; one lies fallow each year."]},
+  {id: "common_pasture_and_woods", name: "Common pasture and woods", group: "land", ages: ["settlement", "conversion", "viking"], at: [1, 1, 1, 0.3, 0.5, 0.2], noCount: true, notes: ["Cattle graze the wastes and pigs root in the woods; the woods are wide and the lord takes a share of the pigs."]},
+  {id: "byres", name: "Byres", group: "land", ages: ["settlement", "conversion", "viking"], at: [[1, 2, 6], [1, 4, 10], [1, 6, 15], 0.3, 0.3, 0.2], notes: ["Cattle are wealth here, and the byre is built as carefully as the house."]},
+  {id: "water_mill", name: "Water mill", group: "land", ages: ["conversion", "viking"], at: [0.05, 0.6, 0.7, 0.3, [1, 1, 3], [1, 2, 6]], needs: ["river", "stream"], notes: ["A small horizontal-wheeled mill on a leat, grinding for the lord."]},
+  {id: "granary", name: "Granary", group: "land", ages: ["settlement", "conversion", "viking"], at: [0.4, 0.8, [1, 1, 3], 0.5, [1, 2, 4], [1, 3, 8]], notes: ["Raised on posts against the damp and the rats."]},
+  {id: "bee_garths", name: "Bee garths", group: "land", ages: ["settlement", "conversion", "viking"], at: [0.5, 0.6, 0.8, 0, 0.3, 0.2], noCount: true, notes: ["Skeps of bees for honey, wax for candles and mead for the hall."]},
+  {id: "fish_weirs", name: "Fish weirs", group: "land", ages: ["settlement", "conversion", "viking"], at: [0.4, 0.5, 0.6, 0.3, 0.4, 0.3], needs: ["river", "coast"], notes: ["Wattle fences across the stream trap eels; some rents are paid in eels."]},
+  {id: "salt_boiling_hearths", name: "Salt boiling hearths", group: "land", ages: ["settlement", "conversion", "viking"], at: [[0.5, 1, 3], [0.8, 2, 5], [0.8, 2, 6], [0.6, 2, 6], [0.5, 2, 6], 0], needs: ["salt"], notes: ["Brine boiled in lead pans over wood fires; the salt pays the rent."]},
+  {id: "bloomeries", name: "Bloomeries", group: "land", ages: ["settlement", "conversion", "viking"], at: [0.4, 0.5, 0.6, 0, 0.2, 0], needs: ["iron"], notes: ["Clay furnaces where bog ore is smelted into spongy iron, hammered out at the forge."]},
+  {id: "charcoal_burners_huts", name: "Charcoal burners' huts", group: "land", ages: ["settlement", "conversion", "viking"], at: [0.4, 0.4, 0.3, 0, 0, 0], needs: ["forest"]},
+  {id: "fishing_boats", name: "Fishing boats", group: "land", ages: ["settlement", "conversion", "viking"], at: [[1, 1, 3], [1, 2, 6], [1, 2, 6], [1, 4, 12], [1, 4, 12], [1, 8, 25]], needs: ["fishing"]},
+  {id: "mead_hall", name: "Mead hall", group: "food", ages: ["settlement", "conversion", "viking"], at: [0, 0, 0.6, 0.3, 0.5, 0.5], with: ["hall"], notes: ["The lord's hall doubles as the only place to drink; the lord pours, and the bench remembers."]},
+  {id: "alehouse", name: "Alehouse", group: "food", ages: ["conversion", "viking"], at: [0.2, 0.6, 0.5, [1, 1, 3], [1, 1, 4], [1, 3, 10]], notes: ["A house where the brewster sells ale; a pole over the door says the ale is ready."]},
+  {id: "guest_house", name: "Guest house", group: "food", ages: ["conversion", "viking"], at: [0, 0, 0.5, 0.3, 0.6, [1, 1, 3]], with: ["minster"], notes: ["Kept by the minster: a floor to sleep on, bread and ale, and a blessing."]},
+  {id: "bakehouse", name: "Bakehouse", group: "food", ages: ["viking"], at: [0, 0.2, 0.5, 0, 0.5, [1, 1, 3]], notes: ["The lord's oven; the household bread is baked here every few days."]},
+  {id: "smokehouse", name: "Smokehouse", group: "food", ages: ["settlement", "conversion", "viking"], at: [0.3, 0.4, 0.4, 0.4, 0.3, 0.3], notes: ["Fish and pork hung in the smoke for the winter."]},
+  {id: "smithy", name: "Smithy", group: "craft", ages: ["settlement", "conversion", "viking"], at: [0.3, 0.9, 1, [1, 2, 5], [1, 2, 6], [1, 4, 12]], notes: ["The smith is half a wizard to the {size}: makes plough shares, knives and, for the lord, pattern-welded swords."]},
+  {id: "weaving_huts", name: "Weaving huts", group: "craft", ages: ["settlement", "conversion", "viking"], at: [[1, 1, 3], [1, 2, 5], [1, 3, 8], [1, 5, 15], [1, 5, 15], [1, 10, 30]], notes: ["Sunken huts where the upright looms stand, warm and damp so the thread does not snap."]},
+  {id: "potter", name: "Potter", group: "craft", ages: ["settlement", "conversion", "viking"], at: [0.1, 0.2, 0.3, [1, 2, 5], [1, 1, 4], [1, 3, 8]], notes: ["Handmade pots fired in a pit; only the wic potters use a wheel."]},
+  {id: "bone_and_antler_workshop", name: "Bone and antler workshop", group: "craft", ages: ["settlement", "conversion", "viking"], at: [0.1, 0.2, 0.4, [1, 2, 6], [1, 2, 6], [1, 4, 12]], notes: ["Combs, pins and needles cut from red deer antler; the floor is ankle-deep in shavings."]},
+  {id: "jeweler", name: "Jeweler", group: "craft", ages: ["conversion", "viking"], at: [0, 0, 0.4, [1, 1, 3], [0.8, 1, 3], [1, 2, 6]], notes: ["Brooches of gilt bronze and garnet for the lord's gifts."]},
+  {id: "leatherworker", name: "Leatherworker", group: "craft", ages: ["settlement", "conversion", "viking"], at: [0.1, 0.3, 0.5, [1, 1, 4], [1, 1, 4], [1, 3, 10]], notes: ["Shoes, belts, scabbards and shields' leather facing."]},
+  {id: "glass_bead_maker", name: "Glass bead maker", group: "craft", ages: ["conversion"], at: [0, 0, 0, 0.6, 0, 0], notes: ["Beads melted from broken Roman glass and sold by the string."]},
+  {id: "shipwright", name: "Shipwright", group: "craft", ages: ["conversion", "viking"], at: [0, 0, 0, [0.8, 1, 3], [0.5, 1, 2], [1, 1, 4]], needs: ["coast", "river"], notes: ["Clinker-built boats of overlapping oak planks, riveted with iron."]},
+  {id: "cooper", name: "Cooper", group: "craft", ages: ["conversion", "viking"], at: [0, 0, 0.2, [0.6, 1, 2], [0.5, 1, 2], [1, 1, 4]]},
+  {id: "woodworker", name: "Woodworker", group: "craft", ages: ["settlement", "conversion", "viking"], at: [0.3, 0.6, 0.8, [1, 1, 3], [1, 2, 4], [1, 3, 8]], notes: ["Bowls and cups turned on a pole-lathe, and the timber frames of new houses."]},
+  {id: "trading_beach", name: "Trading beach", group: "trade", ages: ["conversion"], at: [0, 0, 0, [1, 1, 1], 0, 0], needs: ["coast", "river"], noCount: true, notes: ["Ships are run up onto the strand and goods sold straight from the hulls."]},
+  {id: "market", name: "Market", group: "trade", ages: ["viking"], at: [0, 0.1, 0.3, 0, [1, 1, 1], [1, 1, 3]], noCount: true, notes: ["A market within the walls, where the port-reeve takes the king's toll and witnesses every sale."]},
+  {id: "wharf", name: "Wharf", group: "trade", ages: ["conversion", "viking"], at: [0, 0, 0, 0.5, 0.4, [1, 1, 2]], needs: ["coast", "river"], notes: ["Timber revetments along the bank, filled in behind with brush and rubbish."]},
+  {id: "timber_bridge", name: "Timber bridge", group: "trade", ages: ["conversion", "viking"], at: [0.05, 0.2, 0.3, 0.2, 0.6, [1, 1, 2]], needs: ["river"], notes: ["A timber bridge on piles; every free man owes work on the bridge."]},
+  {id: "ford", name: "Ford or ferry", group: "trade", ages: ["settlement", "conversion", "viking"], at: [0.8, 0.8, 0.7, 0.5, 0.4, 0.2], needs: ["river"], noCount: true, unless: "timber_bridge"},
+  {id: "roman_road", name: "Roman road", group: "trade", ages: ["settlement", "conversion", "viking"], at: [0.2, 0.2, 0.3, 0.2, 0.5, 0.6], needs: ["crossroads"], noCount: true, notes: ["The old paved road, broken now, but still the straightest way."]},
+  {id: "traders_booths", name: "Traders' booths", group: "trade", ages: ["conversion", "viking"], at: [0, 0, 0.2, [1, 3, 10], [1, 2, 8], [1, 8, 30]], notes: ["Frisian cloth, Rhineland pots and wine, quernstones and whetstones.", "Furs, walrus ivory and amber from the Norse lands."]}
+];
+
+
 const STYLES = {
   hma: {
     label: 'High Middle Ages', years: 'c. 1000 to 1300',
     text: 'Feudal Europe at its height: manors and open fields, new chartered towns, stone castles and churches, guilds and fairs.',
     sizes: HMA_SIZES, locations: HMA_LOCATIONS, locationWeights: HMA_LOCATION_WEIGHTS, economies: HMA_ECONOMIES, lordships: HMA_LORDSHIPS,
     buildings: HMA_BUILDINGS, names: HMA_NAMES, details: HMA_DETAILS, whereV3: HMA_WHERE_V3, unique: HMA_UNIQUE, people: HMA_PEOPLE, household: 4.5
+  },
+  ema: {
+    since: 6, label: 'Early Middle Ages', years: 'c. 475 to 1000',
+    text: 'From the first Anglo-Saxon settlers among the Roman ruins to the walled burhs of the Viking age: timber halls, minsters, thegns and Norse jarls.',
+    ages: EMA_AGES, sizes: EMA_SIZES, bigFrom: 'wic', locations: EMA_LOCATIONS, locationWeights: EMA_LOCATION_WEIGHTS, economies: EMA_ECONOMIES,
+    lordships: EMA_LORDSHIPS, buildings: EMA_BUILDINGS, names: EMA_NAMES, whereV3: EMA_WHERE,
+    details: { economy: EMA_ECONOMY_TEXT, lordship: EMA_LORDSHIP_TEXT }, peopleFor: emaPeople, homes: emaHomes, suffix: emaSuffix, household: 5
   }
 };
 
@@ -799,8 +1223,20 @@ const LOW_MAGIC = [
   'Monsters are tales for children here, until every few winters someone is found torn apart in the fields.'
 ];
 
+// The Low Fantasy theme's places in this era (they replace LOW_BUILDINGS for this style).
+const EMA_LOW_BUILDINGS = [
+  {id: "cunning_folk", name: "Cunning folk", group: "uncanny", ages: ["settlement", "conversion", "viking"], at: [0.3, 0.4, 0.5, 0.5, [0.6, 1, 2], [0.8, 2, 4]], notes: ["An old woman with a book of charms against elf-shot, the dwarf-fever and wens.", "A rune-reader who casts lots before a voyage or a feud.", {text: "A Norse seeress who sits on the high seat and speaks the fate of the year.", norse: true}]},
+  {id: "barrow_of_an_old_king", name: "Barrow of an old king", group: "uncanny", ages: ["settlement", "conversion", "viking"], at: [0.15, 0.15, 0.2, 0, 0.1, 0], notes: ["Folk say a dragon sleeps on the hoard inside; nobody who dug there came back whole."]},
+  {id: "giants_work", name: "Giants' work", group: "uncanny", ages: ["settlement", "conversion", "viking"], at: [0.1, 0.15, 0.2, 0.3, 0.4, 0.6], notes: ["Roman ruins no one can explain; the stones move a little each winter.", "A broken bathhouse where hot water still rises, and voices with the steam."]},
+  {id: "haunted_hall", name: "Haunted hall", group: "uncanny", ages: ["settlement", "conversion", "viking"], at: [0.03, 0.05, 0.1, 0, 0.1, 0.2], notes: ["A burned hall where a lord was slain at his own feast; the benches are heard creaking at night."]},
+  {id: "elf_haunted_wood", name: "Elf-haunted wood", group: "uncanny", ages: ["settlement", "conversion", "viking"], at: [0.2, 0.2, 0.15, 0, 0, 0], needs: ["forest"], notes: ["Cattle that stray into the wood come back lame, struck by elf-shot."]},
+  {id: "wonder_working_relic", name: "Wonder-working relic", group: "uncanny", ages: ["conversion", "viking"], at: [0, 0.05, 0.2, 0.2, 0.3, 0.5], with: ["minster", "estate_church"], notes: ["A saint's tooth in a silver box; the sick sleep beside the box and some wake well."]},
+  {id: "strangers_houses", name: "Strangers' houses", group: "uncanny", ages: ["conversion", "viking"], at: [0, 0, 0, 0.15, 0.1, 0.3], notes: ["A dwarf smith from the hills who works only at night.", "An elf trader who sells cloth that never wears out, and never comes twice."]}
+];
+
 const THEMES = {
   low: {
+    byStyle: { ema: { buildings: EMA_LOW_BUILDINGS, magic: EMA_LOW_MAGIC } },
     label: 'Low Fantasy',
     text: 'The world is mostly as history had it. Magic is real but rare, feared and half-believed; most folk never see a true spell. ' +
       'Miracles happen now and then. Non-humans are rare and treated as strangers. Monsters live in the wild places, not on the roads.',
@@ -825,7 +1261,10 @@ const rerollText = (r) => PARTS.filter((k) => r[k]).map((k) => k + r[k]).join(',
 
 function toParams(opts = {}) {
   const v = Math.max(1, Math.min(VERSION, parseInt(opts.version, 10) || VERSION));
-  const style = STYLES[opts.style] ? opts.style : 'hma';
+  let style = String(opts.style || '');
+  let ageText = opts.age;
+  if (style.includes('-')) { ageText = style.slice(style.indexOf('-') + 1); style = style.slice(0, style.indexOf('-')); } // 'ema-conversion'
+  if (!STYLES[style]) style = 'hma';
   const theme = THEMES[opts.theme] ? opts.theme : 'low';
   const S = STYLES[style];
   // a choice is 'any' or one or more keys joined by '-' in table order ('village-smalltown'); all of them is 'any'
@@ -848,8 +1287,12 @@ function toParams(opts = {}) {
     const order = Object.keys(S.sizes);
     if (e.from && size !== 'any' && order.indexOf(size) < order.indexOf(e.from)) size = e.from;
   }
+  // a style can be newer than the version asked for (Early Middle Ages came with version 6)
+  if (v < (S.since || 1)) return toParams(Object.assign({}, opts, { version: S.since }));
   const seed = String(opts.seed || '').trim() || newSeed();
-  return { v, style, theme, size, location, economy, seed, rerolls: cleanRerolls(opts.rerolls) };
+  const p = { v, style, theme, size, location, economy, seed, rerolls: cleanRerolls(opts.rerolls) };
+  if (S.ages) p.age = choice(ageText, S.ages); // only styles with ages carry one, so older towns' params stay the same
+  return p;
 }
 
 // How many of a building, from its `at` and `sv` rules.
@@ -859,6 +1302,7 @@ function count(b, ctx) {
   if (b.with && !b.with.some((id) => ctx.built[id])) return 0;
   if (b.unless && ctx.built[b.unless]) return 0;
   if (ctx.ban.has(b.id)) return 0;
+  if (b.ages && !b.ages.includes(ctx.age)) return 0;
   const rnd = ctx.stream('b:' + b.id, b.group);
   let n = 0;
   const a = b.at && b.at[ctx.sizeIndex];
@@ -895,9 +1339,16 @@ function describe(b, n, ctx) {
     const gates = { smalltown: [2, 3], largetown: [3, 5], city: [4, 8] }[ctx.sizeKey] || [2, 3];
     const stone = ctx.sizeKey !== 'smalltown' || rnd() < 0.4;
     item.note = `${stone ? 'Stone walls' : 'A ditch, bank and timber palisade'} with ${between(rnd, gates[0], gates[1])} gates, shut at curfew.`;
-  } else if (b.notes) item.note = pick(rnd, b.notes);
+  } else if (b.notesByAge) item.note = pick(rnd, b.notesByAge[ctx.age]);
+  else if (b.notes) { // a note can be for Norse places only ({ text, norse: true })
+    const notes = b.notes.filter((x) => typeof x === 'string' || !x.norse || ctx.norse);
+    const x = pick(rnd, notes);
+    item.note = typeof x === 'string' ? x : x.text;
+  }
+  if (item.note && item.note.includes('{size}')) item.note = ctx.sizeWord(item.note);
   if (b.named) {
-    const list = b.named === 'church' ? ctx.names.saints.map((s) => s + '\'s') : ctx.names.inns;
+    const list = b.named === 'church' ? ctx.names.saints.map((s) => s + '\'s')
+      : b.named === 'hall' ? ctx.names.halls.map((h) => { const t = h.replace('{lord}', ctx.lordName); return t[0].toUpperCase() + t.slice(1); }) : ctx.names.inns;
     const shown = Math.min(n, 6);
     item.names = [];
     for (let i = 0; i < shown; i++) item.names.push(ctx.takeName(b.named, list));
@@ -909,6 +1360,7 @@ function describe(b, n, ctx) {
 }
 
 function homes(ctx) {
+  if (ctx.style.homes) return ctx.style.homes(ctx);
   const rnd = ctx.stream('homes', 'homes');
   const h = ctx.households;
   if (ctx.sizeIndex <= 1) {
@@ -930,7 +1382,7 @@ function homes(ctx) {
 
 function people(ctx) {
   const rnd = ctx.stream('people', 'people');
-  const table = ctx.sizeIndex <= 1 ? ctx.style.people.rural : ctx.style.people.town;
+  const table = ctx.style.peopleFor ? ctx.style.peopleFor(ctx) : ctx.sizeIndex <= 1 ? ctx.style.people.rural : ctx.style.people.town;
   const shares = table.map(([label, w]) => [label, w * (0.8 + 0.4 * rnd())]);
   const total = shares.reduce((t, s) => t + s[1], 0);
   if (ctx.v < 3) return shares.map(([label, w]) => ({ label, count: Math.round(ctx.population * w / total) })).filter((x) => x.count > 0);
@@ -947,8 +1399,9 @@ function townName(ctx) {
   const rnd = ctx.stream('name', 'name');
   const n = ctx.names;
   const own = n.suffixes[ctx.nameLocationKey] || [];
-  const suffix = rnd() < 0.5 && own.length ? pick(rnd, own) : pick(rnd, n.suffixes.any);
+  const suffix = ctx.style.suffix ? ctx.style.suffix(ctx, rnd) : rnd() < 0.5 && own.length ? pick(rnd, own) : pick(rnd, n.suffixes.any);
   let prefix = pick(rnd, n.prefixes);
+  if (ctx.style.suffix && prefix.toLowerCase() === suffix) prefix = n.prefixes[0]; // no Ceasterceaster
   if (prefix.toLowerCase().endsWith(suffix[0])) prefix = prefix.slice(0, -1); // Ashham -> Asham
   let name = prefix + suffix;
   const extra = rnd();
@@ -960,17 +1413,34 @@ function townName(ctx) {
 function build(opts = {}) {
   const p = toParams(opts);
   const style = STYLES[p.style];
-  const theme = THEMES[p.theme];
+  const theme = Object.assign({}, THEMES[p.theme], (THEMES[p.theme].byStyle || {})[p.style]); // a theme can have its own places for a style
   const sizeOrder = Object.keys(style.sizes);
   const v4 = p.v >= 4;
   const among = (val, keys) => (val === 'any' ? keys : keys.filter((k) => val.split('-').includes(k)));
-  const econPicks = among(p.economy, Object.keys(style.economies));
+  // version 6 on, styles with ages (Early Middle Ages): one age among those picked, then a Norse place or not; sizes,
+  // economies, lordships, buildings and lines that do not belong to that age (or to that kind of place) drop out.
+  // Older styles have no ages, so none of this touches them.
+  let age = null, norse = false, inAge = () => true;
+  if (style.ages) {
+    const agePicks = among(p.age || 'any', Object.keys(style.ages));
+    const sizePicks = among(p.size, sizeOrder);
+    const ageFit = agePicks.filter((a) => sizePicks.some((z) => style.sizes[z].ages.includes(a)));
+    age = weighted(stream(p.seed, 'age'), (ageFit.length ? ageFit : agePicks).map((a) => [a, style.ages[a].weight]));
+    inAge = (e) => !e.ages || e.ages.includes(age);
+    const okEcon = Object.keys(style.economies).filter((k) => inAge(style.economies[k]));
+    const picked = among(p.economy, okEcon);
+    norse = age === 'viking' && ((picked.length > 0 && picked.every((k) => style.economies[k].norse)) || stream(p.seed, 'norse')() < 0.3);
+  }
+  const econOk = (k) => inAge(style.economies[k]) && (style.economies[k].norse === undefined || style.economies[k].norse === norse);
+  let econPicks = among(p.economy, Object.keys(style.economies));
+  if (style.ages) { const ok = econPicks.filter(econOk); econPicks = ok.length ? ok : Object.keys(style.economies).filter(econOk); }
   const econFits = (k, loc, si) => { const e = style.economies[k]; return (!loc || e.where.includes(loc)) && (!e.from || si >= sizeOrder.indexOf(e.from)); };
   const pickedEconomy = !v4 && p.economy !== 'any' ? style.economies[p.economy] : null;
   const fromSize = pickedEconomy && pickedEconomy.from ? sizeOrder.indexOf(pickedEconomy.from) : 0;
   let sizeKey;
   if (v4) { // version 4: a random size among those picked, preferring ones some picked economy fits
-    const picked = among(p.size, sizeOrder);
+    let picked = among(p.size, sizeOrder);
+    if (style.ages) { const ok = picked.filter((k) => inAge(style.sizes[k])); picked = ok.length ? ok : sizeOrder.filter((k) => inAge(style.sizes[k])); }
     const fit = picked.filter((k) => econPicks.some((e) => econFits(e, null, sizeOrder.indexOf(k))));
     sizeKey = weighted(stream(p.seed, 'size'), (fit.length ? fit : picked).map((k) => [k, style.sizes[k].weight]));
   } else {
@@ -979,7 +1449,7 @@ function build(opts = {}) {
   }
   const size = style.sizes[sizeKey];
   const sizeIndex = sizeOrder.indexOf(sizeKey);
-  const big = sizeIndex >= 2;
+  const big = sizeIndex >= (style.bigFrom ? sizeOrder.indexOf(style.bigFrom) : 2);
 
   // population: anywhere in the size's range, leaning to the small end, as real towns did
   const pr = stream(p.seed, 'population');
@@ -992,7 +1462,8 @@ function build(opts = {}) {
   const lw = style.locationWeights[big ? 'big' : 'small'];
   let fits, locationKey;
   if (v4) { // version 4: a random location among those picked, preferring ones some picked economy fits
-    const picked = among(p.location, Object.keys(lw));
+    let picked = among(p.location, Object.keys(lw));
+    if (size.locations) { const ok = picked.filter((k) => size.locations.includes(k)); picked = ok.length ? ok : size.locations; } // a wic is on the water
     const fit = picked.filter((k) => econPicks.some((e) => econFits(e, k, sizeIndex)));
     fits = (fit.length ? fit : picked).map((k) => [k, lw[k]]);
     locationKey = weighted(lr, fits);
@@ -1007,7 +1478,7 @@ function build(opts = {}) {
   const tags = new Set(location.tags);
   // version 2 on: a varied detail for where it sits (from its own stream, so the dice above stay as they were)
   const detail = (key, list) => {
-    const ok = (list || []).filter((d) => !d.only || d.only === (big ? 'big' : 'small'));
+    const ok = (list || []).filter((d) => (!d.only || d.only === (big ? 'big' : 'small')) && (typeof d === 'string' || inAge(d)));
     return p.v >= 2 && ok.length ? pick(stream(p.seed, part('detail:' + key, key)), ok) : null;
   };
   const whereList = p.v >= 3 && style.whereV3 ? style.whereV3[locationKey] : style.details && style.details.where[locationKey];
@@ -1024,7 +1495,7 @@ function build(opts = {}) {
   const er = stream(p.seed, part('economy', 'economy'));
   const economies = Object.keys(style.economies).filter((k) => {
     const e = style.economies[k];
-    return e.where.includes(locationKey) && (!e.from || sizeIndex >= sizeOrder.indexOf(e.from));
+    return e.where.includes(locationKey) && (!e.from || sizeIndex >= sizeOrder.indexOf(e.from)) && (!style.ages || econOk(k));
   });
   let economyKey, unique = false;
   if (v4) { // version 4: a random economy among those picked that fits; if none fits, the misfit stands (a unique place)
@@ -1053,8 +1524,9 @@ function build(opts = {}) {
     whereDetail = { label: uniqueLines.where.label, text: sizeWord(uniqueLines.where.text) };
   }
 
+  if (norse) tags.add('norse');
   const ctx = {
-    v: p.v, seed: p.seed, style, sizeKey, sizeIndex, sizeOrder, population, households, locationKey, nameLocationKey, tags,
+    v: p.v, seed: p.seed, style, age, norse, sizeWord, sizeKey, sizeIndex, sizeOrder, population, households, locationKey, nameLocationKey, tags,
     unique, uniqueLines: !!uniqueLines, economyTags: economy.tags, locationTags: location.tags,
     names: style.names, built: {}, force: new Set(whereDetail.force || []), ban: new Set(whereDetail.ban || []), stream: (key, name) => stream(p.seed, part(key, name))
   };
@@ -1066,18 +1538,25 @@ function build(opts = {}) {
 
   // who holds it
   const hr = stream(p.seed, part('lordship', 'lordship'));
-  const lordships = Object.keys(style.lordships).filter((k) => style.lordships[k].sizes.includes(sizeKey));
+  const lordships = Object.keys(style.lordships).filter((k) => { const l = style.lordships[k];
+    return l.sizes.includes(sizeKey) && inAge(l) && (!style.ages || l.norse === undefined || l.norse === norse); });
   const lordshipKey = weighted(hr, lordships.map((k) => [k, style.lordships[k].weight]));
   const lordship = style.lordships[lordshipKey];
   if (!uniqueLines && lordship.force && (!lordship.forceFrom || sizeIndex >= sizeOrder.indexOf(lordship.forceFrom))) for (const id of lordship.force) ctx.force.add(id);
   const name = townName(ctx);
-  const lord = pick(hr, style.names.lords) + ' of ' + name;
+  const lordGiven = pick(hr, norse && style.names.norseLords ? style.names.norseLords : style.names.lords);
+  const lord = lordGiven + ' of ' + name;
+  ctx.lordName = lordGiven;
   const lordSaint = ctx.takeName('saint', style.names.saints);
   const lordshipLine = detail('lordship', style.details && style.details.lordship[lordshipKey]) || lordship.text;
-  const lordshipText = uniqueLines ? sizeWord(uniqueLines.lordship.text) : lordshipLine.replace('{lord}', lord).replace('{saint}', lordSaint);
+  let lordshipText = uniqueLines ? sizeWord(uniqueLines.lordship.text) : lordshipLine.replace('{lord}', lord).replace('{saint}', lordSaint);
+  if (lordshipText.includes('{size}')) lordshipText = sizeWord(lordshipText);
   const lordshipLabel = uniqueLines ? uniqueLines.lordship.label : lordship.label;
-  const economyText = uniqueLines ? sizeWord(uniqueLines.economy) : detail('economy', style.details && style.details.economy[economyKey]) || economy.text;
-  const magic = uniqueLines ? sizeWord(uniqueLines.magic) : detail('magic', theme.magic) || theme.text;
+  let economyText = uniqueLines ? sizeWord(uniqueLines.economy) : detail('economy', style.details && style.details.economy[economyKey]) || economy.text;
+  if (economyText.includes('{size}')) economyText = sizeWord(economyText);
+  let magic = uniqueLines ? sizeWord(uniqueLines.magic) : detail('magic', theme.magic) || theme.text;
+  if (typeof magic !== 'string') magic = magic.text; // lines with ages are { text, ages }
+  if (magic.includes('{size}')) magic = sizeWord(magic);
 
   // the places, style first, then theme
   const groups = {};
@@ -1094,6 +1573,7 @@ function build(opts = {}) {
   const o = {
     version: p.v, seed: p.seed, p, style: p.style, styleLabel: style.label, theme: p.theme, themeLabel: theme.label,
     name, size: { key: sizeKey, label: size.label, text: size.text }, population, households,
+    ...(age ? { age: { key: age, label: style.ages[age].label, years: style.ages[age].years }, norse } : {}),
     location: { key: locationKey, label: whereDetail.label, text: whereDetail.text },
     economy: { key: economyKey, label: economy.label, text: economyText }, unique,
     lordship: { key: lordshipKey, label: lordshipLabel, text: lordshipText }, uniqueLines: !!uniqueLines,
@@ -1115,10 +1595,11 @@ function build(opts = {}) {
 function code(p) {
   const r = rerollText(p.rerolls || {});
   const where = (p.location && p.location !== 'any') || (p.economy && p.economy !== 'any') ? `+${p.location || 'any'}+${p.economy || 'any'}` : '';
-  return `T${p.v}.${p.style}.${p.theme}.${p.size}${where}.${p.seed}` + (r || p.seed.includes('~') ? '~' + r : '');
+  const style = p.age && p.age !== 'any' ? `${p.style}-${p.age}` : p.style; // ages picked join the style: ema-conversion-viking
+  return `T${p.v}.${style}.${p.theme}.${p.size}${where}.${p.seed}` + (r || p.seed.includes('~') ? '~' + r : '');
 }
 function parseCode(text) {
-  const m = /^T(\d+)\.([a-z]+)\.([a-z]+)\.([a-z-]+)(?:\+([a-z-]+)\+([a-z-]+))?\.(.+)$/.exec(String(text || '').trim());
+  const m = /^T(\d+)\.([a-z]+(?:-[a-z]+)*)\.([a-z]+)\.([a-z-]+)(?:\+([a-z-]+)\+([a-z-]+))?\.(.+)$/.exec(String(text || '').trim());
   if (!m) return null;
   const v = parseInt(m[1], 10);
   if (v < 1 || v > VERSION) return { tooNew: true, version: v };
@@ -1129,6 +1610,7 @@ function parseCode(text) {
 }
 function linkHash(p) {
   const q = { v: p.v, style: p.style, theme: p.theme, size: p.size };
+  if (p.age && p.age !== 'any') q.age = p.age;
   if (p.location && p.location !== 'any') q.loc = p.location;
   if (p.economy && p.economy !== 'any') q.econ = p.economy;
   q.s = p.seed;
@@ -1141,7 +1623,7 @@ function parseLink(hash) {
   if (!q.get('s')) return null;
   const v = parseInt(q.get('v'), 10) || 1;
   if (v > VERSION) return { tooNew: true, version: v };
-  return { version: v, style: q.get('style'), theme: q.get('theme'), size: q.get('size'), location: q.get('loc') || 'any', economy: q.get('econ') || 'any', seed: q.get('s'), rerolls: q.get('r') || {} };
+  return { version: v, style: q.get('style'), age: q.get('age') || 'any', theme: q.get('theme'), size: q.get('size'), location: q.get('loc') || 'any', economy: q.get('econ') || 'any', seed: q.get('s'), rerolls: q.get('r') || {} };
 }
 
 // Roll one part of a town again; the rest stays as it was. Parts that hang on it follow it: a new place to sit can
@@ -1156,7 +1638,8 @@ function reroll(o, part) {
 // ---------- the town as notes ----------
 function markdown(o, url) {
   const about = o.version >= 3 ? '' : 'about ';
-  const lines = [`# ${o.name}`, '', `*${o.size.label} of ${about}${o.population.toLocaleString('en-US')} people (${o.households.toLocaleString('en-US')} households). ${o.styleLabel}, ${o.themeLabel}.*`, ''];
+  const era = o.age ? `${o.styleLabel} (${o.age.label}${o.norse ? ', a Norse place' : ''})` : o.styleLabel;
+  const lines = [`# ${o.name}`, '', `*${o.size.label} of ${about}${o.population.toLocaleString('en-US')} people (${o.households.toLocaleString('en-US')} households). ${era}, ${o.themeLabel}.*`, ''];
   lines.push(`- **Where:** ${o.location.label}. ${o.location.text}`);
   lines.push(`- **Lives on:** ${o.economy.label}. ${o.economy.text}`);
   lines.push(`- **Held by:** ${o.lordship.label}. ${o.lordship.text}`);
