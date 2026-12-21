@@ -1,6 +1,6 @@
 # Style brief: Early Middle Ages
 
-**Status:** DRAFT for Nick's review. First draft 2026-12-20; updated 2026-12-21 with Nick's answers on span, size words, Norse places, the unfree and spelling. Nothing from this brief is in the generator yet.
+**Status:** DRAFT for Nick's review. First draft 2026-12-20; updated 2026-12-21 with Nick's answers on span, size words, Norse places, the unfree, spelling, the Age choice and wics. Nothing from this brief is in the generator yet.
 
 ## Span and setting
 
@@ -16,7 +16,7 @@ The span is long, and a settlement looks very different at each end of it. The b
 | **Conversion age** | c. 600 to 800 | Christian from 597 on. Minsters with communities of clergy, royal halls (Yeavering), coastal trading places (wics) from the late 600s, small silver sceattas, then pennies from the 760s. |
 | **Viking and burh age** | c. 800 to 1000 | Viking raids, then Norse settlement and the Danelaw from 878. Fortified burhs from the 880s with mints and markets. Nucleated villages, open fields and local estate churches from the 900s. Hundreds, wapentakes and shire courts. |
 
-**Proposal:** each town rolls (or the page picks) one age, and every table entry says which ages it belongs to. A burh never sits next to a pagan shrine still in use; a Settlement age hamlet never has a minster.
+**Decided (Nick, 2026-12-21):** the page has Age chips with several picks, and each town uses one picked age at random, and every table entry says which ages it belongs to. A burh never sits next to a pagan shrine still in use; a Settlement age hamlet never has a minster.
 
 ## Existed / did not exist yet
 
@@ -142,10 +142,13 @@ Fits easily: the old gods and the elves of folk belief are within living memory,
 
 A new style `ema` with its own tables: `EMA_AGES`, `EMA_SIZES` (word `burh` for burhs, `wic` for wics), `EMA_LOCATIONS` (perhaps adding fens), `EMA_ECONOMIES`, `EMA_LORDSHIPS`, `EMA_BUILDINGS`, `EMA_NAMES`, `EMA_PEOPLE`, each entry tagged with the ages it belongs to. Where lines can share most of `HMA_WHERE_V3` (geography does not change), minus lines that name later works (stone bridges, stone wharves, harbor walls). Added as a new generator version so every older code builds the same.
 
-## Open questions
+## Decisions
 
-1. **Ages:** should the page have an Age choice (Settlement, Conversion, Viking and burh) like Size, or should each town roll one at random? Recommended: chips like Size, all on to start, so a DM can pin an age or leave it random.
-2. **Wic word:** the brief uses "wic" as the size word for an unwalled trading town of the Conversion age. Keep it, or call those "town"?
+Nick, 2026-12-21:
+1. **Ages:** the page gets an Age choice with several picks (chips, like Size); the town uses one of the picked ages at random.
+2. **Wic:** unwalled trading towns use the size word "wic".
+
+No open questions remain.
 
 ## Sources
 
