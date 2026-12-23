@@ -23,6 +23,7 @@ Visuals (maps, pictures) are planned for later.
 
 - **High Middle Ages** (c. 1000 to 1300): five sizes, from hamlet (20 to 100 people) to city (8,000 to 25,000).
 - **Early Middle Ages** (c. 475 to 1000), from version 6: an extra **Age** chip group (Settlement, Conversion, Viking and burh; several on = one at random) decides what can appear. Six sizes: hamlet, village (Viking age only), estate center, wic (an unwalled trading town of the Conversion age, always on the water), burh and great burh (Viking age). A seventh location, the fens. Some Viking age places are Norse, with jarls, longhouses, Norse names and raiding. Timber halls, minsters, mints, food rents; no castles, knights, guilds or slaves.
+- **Late Middle Ages** (c. 1300 to 1500), from version 7: Age chips for the Famine (to 1348), Plague (1348 to 1400) and Recovery (1400 to 1500) ages. Built on the High Middle Ages tables, with smaller places after the plague, yeomen, copyholders and wage laborers in place of villeins, chantries, plague pits, ruined crofts, enclosed sheep runs, cloth towns, Flemish weavers, Hanse merchants, rare guns and gunners, a Pilgrims economy and new lords (leased manors, enclosing lords, cities that are counties).
 - **Low Fantasy**: magic real but rare and feared, the odd true miracle, rare non-humans. Adds cunning folk, relics, alchemists, hedge wizards, standing stones, barrows, haunted ruins and the like.
 
 Each style has a brief in [`docs/styles/`](docs/styles/) listing what existed in its era, what did not, and its words and ranks; new content is checked against it. A style is one entry in `STYLES` in `town.js` (sizes, locations, economies, lordships, buildings, names, people); a theme is one entry in `THEMES` (its text and its own buildings). Add more of either the same way.
@@ -37,7 +38,7 @@ Every town has a **town code** like `T1.hma.low.any.k3x9pq`: generator version, 
 - Each part of the town rolls from its own named stream of the seed, so a new building type does not reshuffle everything else.
 - `tests/pinned-towns.json` holds 40 towns from every version. The tests fail if any of them changes. After raising `VERSION`, run `node tests/town.test.js --pin` to add the new version's towns; it never rewrites an older version's.
 
-Versions so far: 1, the first release; 2, varied details for Where, Lives on, Held by and Magic; 3, thirty geography-only Where lines per location that name the place by its size ("The village sits..."), and People rows that add up to the population exactly; 4, several picks per choice and unique misfit places; 5, unique places get their own Where, Lives on, Held by and Magic (27 pairs); 6, the Early Middle Ages style (High Middle Ages towns build as in 5). Older codes still show their old texts.
+Versions so far: 1, the first release; 2, varied details for Where, Lives on, Held by and Magic; 3, thirty geography-only Where lines per location that name the place by its size ("The village sits..."), and People rows that add up to the population exactly; 4, several picks per choice and unique misfit places; 5, unique places get their own Where, Lives on, Held by and Magic (27 pairs); 6, the Early Middle Ages style (High Middle Ages towns build as in 5); 7, the Late Middle Ages style (older styles build as in 6). Older codes still show their old texts.
 
 ## Headless use
 

@@ -21,7 +21,7 @@
 (function (root) {
 'use strict';
 
-const VERSION = 6; // the newest generator version
+const VERSION = 7; // the newest generator version
 // Version history (each one keeps building its old towns exactly):
 // 1 (2026-12-20): first release.
 // 2 (2026-12-20): varied details for Where, Lives on, Held by and Magic (DETAILS tables, MAGIC lists).
@@ -32,6 +32,7 @@ const VERSION = 6; // the newest generator version
 // 5 (2026-12-20): unique places get their own Where, Lives on, Held by and Magic (HMA_UNIQUE).
 // 6 (2026-12-21): the Early Middle Ages style (ema), with ages (Settlement, Conversion, Viking and burh), Norse places
 //   and the fens. High Middle Ages towns build as in version 5.
+// 7 (2026-12-23): the Late Middle Ages style (lma), with ages (Famine, Plague, Recovery). Older styles build as in 6.
 
 // ---------- seeded randomness ----------
 function hashStr(str) { // string -> 32-bit seed (xmur3)
@@ -1163,6 +1164,195 @@ const EMA_BUILDINGS = [
 ];
 
 
+// ================================================================================================================
+// Style: Late Middle Ages (version 7 on)
+// ================================================================================================================
+// Brief: docs/styles/late-middle-ages.md (approved by Nick 2026-12-23). Tables from the review sheets in project files
+// (town/lma-*-drafts.csv), approved 2026-12-23. Built on the High Middle Ages tables: every HMA building, Where line and
+// name stays, with the changes and additions below. Entries may carry `ages` (all when left out).
+const LMA_AGES = {
+  famine: { label: 'Famine age', years: 'c. 1300 to 1348', weight: 30, text: 'England at its most crowded: every field ploughed, the Great Famine, villeins still bound to the manor.' },
+  plague: { label: 'Plague age', years: 'c. 1348 to 1400', weight: 30, text: 'The Black Death and its returns: empty holdings, plague pits, high wages, the Peasants\' Revolt, the first guns.' },
+  recovery: { label: 'Recovery age', years: 'c. 1400 to 1500', weight: 40, text: 'Fewer, richer people: sheep runs and lost villages, cloth towns, wool churches, brick and chimneys.' }
+};
+const LMA_ALL = Object.keys(LMA_AGES);
+const LMA_POP = { // population by age: crowded before the plague, smaller after
+  hamlet: { famine: [20, 120], plague: [10, 80], recovery: [10, 80] },
+  village: { famine: [120, 700], plague: [80, 450], recovery: [80, 450] },
+  smalltown: { famine: [700, 2500], plague: [500, 1800], recovery: [500, 1800] },
+  largetown: { famine: [2500, 10000], plague: [1800, 7000], recovery: [1800, 7000] },
+  city: { famine: [10000, 30000], plague: [7000, 25000], recovery: [7000, 25000] }
+};
+const LMA_SIZES = {};
+for (const [k, z] of Object.entries(HMA_SIZES)) {
+  const pa = LMA_POP[k];
+  LMA_SIZES[k] = Object.assign({}, z, { ages: LMA_ALL, popAge: pa, pop: [Math.min(...Object.values(pa).map((x) => x[0])), Math.max(...Object.values(pa).map((x) => x[1]))] });
+}
+LMA_SIZES.smalltown.text = 'A market town with a guildhall, an inn and a few guilds.';
+LMA_SIZES.largetown.text = 'A walled town of several parishes and many guilds, perhaps with guns on the walls.';
+
+const LMA_ECONOMIES = {
+  grain: Object.assign({}, HMA_ECONOMIES.grain),
+  wool: Object.assign({}, HMA_ECONOMIES.wool),
+  cloth: Object.assign({}, HMA_ECONOMIES.cloth),
+  fishing: Object.assign({}, HMA_ECONOMIES.fishing),
+  timber: Object.assign({}, HMA_ECONOMIES.timber),
+  mining: Object.assign({}, HMA_ECONOMIES.mining),
+  salt: Object.assign({}, HMA_ECONOMIES.salt),
+  trade: Object.assign({}, HMA_ECONOMIES.trade),
+  pilgrims: { label: 'Pilgrims', tags: ['pilgrims'], prefer: 'crossroads', where: ['river', 'coast', 'crossroads', 'hills', 'forest', 'farmland'], from: 'smalltown' }
+};
+const LMA_ECONOMY_TEXT = {
+  grain: ['Wheat, barley and oats from the open fields.', { text: 'Wheat, barley and oats from the open fields; in the famine years the harvest failed three times running.', ages: ['famine'] }, { text: 'Barley for the brewers and wheat for the towns; the fields that are left are better tended than before the plague.', ages: ['plague', 'recovery'] }, { text: 'Grain still, though every year another field goes down to grass.', ages: ['plague', 'recovery'] }],
+  wool: ['Great flocks of sheep; the wool goes to the staple at Calais, taxed heavily for the war.', { text: 'Sheep have taken the place of people: the fleeces pay better than the ploughing ever did.', ages: ['plague', 'recovery'] }, 'Wool merchants ride in each summer to buy the clip, and the best fleeces go across the sea.', { text: 'The sheepwalks run for miles, and the {size} is smaller than in grandfather\'s day.', ages: ['plague', 'recovery'] }],
+  cloth: ['Broadcloth woven in every cottage and finished in the {size}: the clothiers grow rich.', 'Weaving, fulling and dyeing; the cloth goes to London and on to Antwerp.', { text: 'The cloth trade rebuilt the church and pays for half the {size}\'s chantries.', ages: ['plague', 'recovery'] }, 'Flemish weavers taught the {size} the finer cloths, and the {size} has not looked back.'],
+  fishing: ['Herring in season, salted in barrels for the fast days.', 'The boats go out to the far fishing grounds and come back with salt cod.', 'Eels and fish from weirs and traps, sold to the abbeys for fast days.'],
+  timber: ['Oak for ships, beams and barrels, carted or floated to the towns.', 'Charcoal for the iron forges and the town bakers.', 'The woods are coppiced in turn, and every part of the tree is sold.'],
+  mining: ['Tin from the stannaries, stamped and taxed in the coinage town.', 'Lead and coal dug from pits, and the miners keep their own courts.', 'Iron worked in bloomeries in the hills, carted down to the smiths.'],
+  salt: ['Salt boiled from seawater in pans along the shore.', { text: 'Bay salt from France is cheaper now, and the salt pans are failing.', ages: ['recovery'] }, 'The salt goes to the fishing towns for the herring barrels.'],
+  trade: ['Wool, cloth and tin go out; wine, spices and silks come in.', 'Hanse merchants bring timber, furs and wax from the Baltic, and pay their own tolls.', 'The {size}\'s merchants trade with Flanders and Gascony, and lend money to the king for the war.', 'Merchants, carters and boats: goods pass through and pay toll.'],
+  pilgrims: ['Pilgrims come by the thousand to a famous shrine, and every second house sells badges, candles or beds.', 'The holy well draws the sick from every shire, and the innkeepers bless the saint daily.', 'The shrine\'s pilgrims fill the inns at Easter and Whitsun, and the rest of the year the {size} waits.']
+};
+for (const [k, e] of Object.entries(LMA_ECONOMIES)) e.text = LMA_ECONOMY_TEXT[k][0];
+
+const LMA_LORDSHIPS = {
+  knight: Object.assign({}, HMA_LORDSHIPS.knight, { label: 'A gentleman\'s manor' }),
+  baron: Object.assign({}, HMA_LORDSHIPS.baron),
+  abbey: Object.assign({}, HMA_LORDSHIPS.abbey),
+  crown: Object.assign({}, HMA_LORDSHIPS.crown),
+  borough: Object.assign({}, HMA_LORDSHIPS.borough),
+  royal_borough: Object.assign({}, HMA_LORDSHIPS.royal_borough),
+  cathedral_city: Object.assign({}, HMA_LORDSHIPS.cathedral_city),
+  county_city: { label: 'A city and county', sizes: ['city'], ages: ['plague', 'recovery'], weight: 20 },
+  leased: { label: 'A leased manor', sizes: ['hamlet', 'village'], ages: ['plague', 'recovery'], weight: 25, force: ['demesne_farm'], names: 'yeomen' },
+  sheep_lord: { label: 'An enclosing lord', sizes: ['hamlet', 'village'], ages: ['recovery'], weight: 15, force: ['enclosed_sheep_pastures'] }
+};
+const LMA_LORDSHIP_TEXT = {
+  knight: ['{lord} holds the {size} and lives in the manor house, and keeps a careful account book.', '{lord} is a gentleman of the county and a justice of the peace, and rides to the sessions four times a year.', '{lord} has fought in France and come home rich on ransoms, and is rebuilding the manor house.'],
+  baron: ['The {size} is one of many manors of a great lord who lives elsewhere; the steward rides in for the courts.', 'A great lord holds the {size} and sends retainers in the lord\'s livery to keep the tenants in line.', { text: 'The {size} passed to a duke after the last heir died of plague, and the duke has never seen the place.', ages: ['plague', 'recovery'] }],
+  abbey: ['The {size} belongs to the abbey of {saint}, whose bailiff collects the rents.', { text: 'The monks of {saint} hold the {size}; there are fewer monks since the plague, but the rents are the same.', ages: ['plague', 'recovery'] }, 'The abbey of {saint} and the townsfolk have been at law over the market for a hundred years.'],
+  crown: ['The {size} is the king\'s own land, run by a royal bailiff.', 'The {size} is crown land, granted for life to a royal favorite who squeezes every penny.', 'The king\'s bailiff runs the {size}, and the king\'s purveyors take carts and grain for the French war.'],
+  borough: ['{lord} granted the burgesses a charter, and the burgesses run their own market and court.', { text: 'The burgesses bought out {lord}\'s rights after the plague, and now choose a bailiff each year.', ages: ['plague', 'recovery'] }],
+  royal_borough: ['The {size} holds a royal charter, and a mayor and council of the richest burgesses rule.', 'The guilds and the mayor quarrel over who rules the {size}, and the king sides with whoever pays.'],
+  cathedral_city: ['The bishop rules the cathedral close and the mayor rules the streets, and the two are always at law.', 'The bishop\'s city: the cathedral chapter owns half the houses and collects half the rents.'],
+  county_city: ['The king made the city a county in the city\'s own right, with a sheriff of the city\'s own, and the shire\'s sheriff may not enter.', 'A mayor, aldermen and a sheriff of the city\'s own, under a royal charter the merchants paid dearly for.'],
+  leased: ['The lord leased the whole manor to {lord}, a yeoman, for a money rent, and lives in town.', '{lord}, a yeoman, farms the old demesne on a long lease and employs half the {size} for wages.'],
+  sheep_lord: ['{lord} turned the tenants out and the fields into sheep pasture; a shepherd and dogs do the work now.', '{lord} is buying up the holdings one by one and hedging the fields for sheep, and the {size} shrinks every year.']
+};
+for (const [k, l] of Object.entries(LMA_LORDSHIPS)) l.text = LMA_LORDSHIP_TEXT[k][0];
+
+// Buildings: the High Middle Ages list with a few changes, then the new ones. A note may be { text, ages }.
+const LMA_CHANGED = {
+  parish_church: { notes: ['Rebuilt tall and bright with wool money, with a great west tower.', 'Stone, with a squat old tower and new wide windows.', { text: 'Half empty since the plague; the north aisle is shut up.', ages: ['plague', 'recovery'] }] },
+  leper_house: { ages: ['famine', 'plague'], notes: ['A little way outside the houses, with a chapel for the lepers; fewer lepers come each year.'] },
+  castle: { notes: ['An old stone keep, half in ruin, used now as the gaol and the court.', 'Curtain walls and round towers, kept up by the crown.', { text: 'A stone castle with new gunports cut low in the gatehouse.', ages: ['plague', 'recovery'] }] },
+  manor_house: { notes: ['A moated manor house with a gatehouse.', { text: 'A timber-framed hall with a new brick chimney and glass in the parlor windows.', ages: ['recovery'] }, { text: 'An old hall, leased now to a yeoman farmer; the lord lives elsewhere.', ages: ['recovery'], notWith: ['knight'] }, 'A stone hall with a fortified tower.'] },
+  reeve_house: { ages: ['famine', 'plague'], notes: ['The reeve is chosen by the manor court each year to oversee the fields.'] },
+  fields: { notes: ['Three great fields in strips: winter grain, spring grain and fallow.', { text: 'Open fields still, but half the strips have been swapped and hedged into closes.', ages: ['recovery'] }] }
+};
+const LMA_NEW_BUILDINGS = [
+  {id: "chantry_chapel", name: "Chantry chapel", group: "religion", ages: ["plague", "recovery"], at: [0, 0.15, 0.4, [0.8, 1, 3], [1, 2, 8]], notes: ["A side chapel where a priest is paid to say Mass for a dead merchant's soul, forever.", "A small stone chapel in the churchyard, endowed by a widow after the plague."]},
+  {id: "guild_chapel", name: "Guild chapel", group: "religion", at: [0, 0, 0.3, 0.6, [1, 1, 4]], notes: ["The chapel of the fraternity of the Holy Trinity: candles, feasts and decent burials for the members."]},
+  {id: "rood_screen_and_doom_painting", name: "Rood screen and Doom painting", group: "religion", at: [0, 0.5, 0.7, 0.8, 0.9], noCount: true, with: ["parish_church"], notes: ["A painted screen carved with saints, and over the chancel arch the Last Judgment, demons dragging the damned to hell."]},
+  {id: "plague_pit", name: "Plague pit", group: "religion", ages: ["plague", "recovery"], at: [0.1, 0.3, 0.4, 0.6, [0.9, 1, 3]], notes: ["A long trench outside the churchyard where the dead of 1349 were laid in rows.", "A field no one ploughs; folk say a hundred lie under the grass."]},
+  {id: "anchorites_cell", name: "Anchorite's cell", group: "religion", at: [0, 0.03, 0.08, 0.15, 0.3], with: ["parish_church"], notes: ["A holy woman walled into a cell against the church wall, who gives counsel through a small window."]},
+  {id: "hermitage", name: "Hermitage", group: "religion", at: [0.05, 0.05, 0.05, 0.05, 0.05], notes: ["A hermit keeps the bridge chapel and begs tolls for the upkeep.", "A hermit lives in a cave above the fields and is said to have visions."]},
+  {id: "archery_butts", name: "Archery butts", group: "lord", at: [0.2, 0.7, 1, 1, [1, 1, 3]], noCount: true, notes: ["By law every man must practice the longbow on Sundays and holy days."]},
+  {id: "gun_tower", name: "Gun tower", group: "lord", ages: ["plague", "recovery"], at: [0, 0, 0, 0.2, 0.5], with: ["walls"], notes: ["A squat tower with gunports for the town guns, built after the French raids.", "A round tower at the harbor mouth with gunports at the waterline."]},
+  {id: "town_gunners_house", name: "Town gunner's house", group: "lord", ages: ["plague", "recovery"], at: [0, 0, 0, 0.1, 0.4], with: ["gun_tower"], notes: ["The town gunner keeps the powder dry and is paid more than any other town officer."]},
+  {id: "constables_house", name: "Constable's house", group: "lord", ages: ["plague", "recovery"], at: [0.1, 0.5, 0.4, 0, 0], notes: ["The parish constable keeps the peace and takes vagrants to the justices."]},
+  {id: "sessions_hall", name: "Sessions hall", group: "lord", ages: ["plague", "recovery"], at: [0, 0, 0.2, 0.6, [1, 1, 1]], notes: ["The justices of the peace sit here four times a year; laborers asking high wages are fined."]},
+  {id: "enclosed_sheep_pastures", name: "Enclosed sheep pastures", group: "land", ages: ["recovery"], at: [0.4, 0.4, 0.2, 0, 0], needs: ["wool"], noCount: true, notes: ["The old strips are hedged into great pastures, and one shepherd does the work of twenty ploughmen."]},
+  {id: "ruined_crofts", name: "Ruined crofts", group: "land", ages: ["plague", "recovery"], at: [0.4, 0.5, 0.2, 0, 0], noCount: true, notes: ["Empty house plots since the plague, the walls fallen and nettles growing in the hearths.", "A whole row of cottages gone, the grassed-over earthworks still showing the old lanes."]},
+  {id: "deer_park", name: "Deer park", group: "land", at: [0.1, 0.3, 0.2, 0.1, 0], noCount: true, with: ["manor_house", "castle"], notes: ["A park pale of oak palings round the lord's deer; poaching is the great local sport."]},
+  {id: "rabbit_warren", name: "Rabbit warren", group: "land", at: [0.15, 0.25, 0.15, 0, 0], notes: ["Long pillow mounds for the lord's coneys, watched by a warrener from a lodge."]},
+  {id: "demesne_farm", name: "Demesne farm", group: "land", ages: ["plague", "recovery"], at: [0.1, 0.4, 0.2, 0, 0], notes: ["The lord's own fields, leased now to a yeoman for a money rent."]},
+  {id: "brick_kiln", name: "Brick kiln", group: "land", ages: ["recovery"], at: [0, 0.05, 0.2, 0.3, [0.5, 1, 3]], notes: ["Flemish brickmakers fire clay from the river bank; the new gatehouse is all brick."]},
+  {id: "tenter_grounds", name: "Tenter grounds", group: "land", at: [0, 0.1, 0.6, 0.8, [1, 1, 3]], needs: ["cloth"], noCount: true, notes: ["Rows of wooden frames where the wet cloth is stretched on hooks to dry."]},
+  {id: "beer_brewer", name: "Beer brewer", group: "food", ages: ["recovery"], at: [0, 0, 0, 0.2, [0.6, 1, 3]], notes: ["Flemish brewers make beer with hops; the alewives say the beer is foreign muck."]},
+  {id: "clothier", name: "Clothier", group: "craft", ages: ["plague", "recovery"], sv: 600, svFrom: "smalltown", boost: {cloth: 2}, notes: ["Buys the wool, puts the spinning and weaving out to cottages, and sells the finished cloth: the richest man in the {size}."]},
+  {id: "shearman", name: "Shearman", group: "craft", sv: 1500, svFrom: "smalltown", boost: {cloth: 2}, notes: ["Raises the nap and shears the cloth smooth with great shears."]},
+  {id: "flemish_weavers", name: "Flemish weavers", group: "craft", ages: ["plague", "recovery"], at: [0, 0, 0.1, 0.25, 0.4], needs: ["cloth"], notes: ["A few households of weavers from Flanders, invited by the king; the local weavers resent them."]},
+  {id: "pewterer", name: "Pewterer", group: "craft", sv: 2500, svFrom: "largetown"},
+  {id: "hosier", name: "Hosier", group: "craft", sv: 2000, svFrom: "largetown"},
+  {id: "clockmaker", name: "Clockmaker", group: "craft", ages: ["recovery"], at: [0, 0, 0, 0.05, 0.3], notes: ["Keeps the church clock going and makes a few chamber clocks for the rich."]},
+  {id: "spectacle_maker", name: "Spectacle maker", group: "craft", ages: ["recovery"], at: [0, 0, 0, 0, 0.2]},
+  {id: "gunpowder_maker", name: "Gunpowder maker", group: "craft", ages: ["plague", "recovery"], at: [0, 0, 0, 0.05, 0.2], notes: ["Saltpeter, sulphur and charcoal ground in a shed well away from the houses."]},
+  {id: "printer", name: "Printer", group: "craft", ages: ["recovery"], at: [0, 0, 0, 0, 0.03], notes: ["One of the new presses from Flanders: books of hours, almanacs and pardons, printed by the hundred."]},
+  {id: "wool_hall", name: "Wool hall", group: "trade", at: [0, 0, 0.3, 0.5, [0.8, 1, 2]], needs: ["wool", "cloth"], notes: ["Where the wool is weighed and sealed for the staple at Calais.", "A covered hall where cloth is sold on market days."]},
+  {id: "hanse_merchants_yard", name: "Hanse merchants' yard", group: "trade", at: [0, 0, 0, 0.1, 0.3], needs: ["coast", "river"], needsAll: ["trade"], notes: ["A walled yard of warehouses and lodgings for the German merchants of the Hanse, who keep their own laws."]},
+  {id: "scrivener", name: "Scrivener", group: "trade", sv: 1500, svFrom: "smalltown", notes: ["Writes letters, wills and bonds for those who cannot."]},
+  {id: "market_hall", name: "Market hall", group: "trade", ages: ["recovery"], at: [0, 0, 0.3, 0.6, [1, 1, 2]], notes: ["A timber hall on posts: the market under the hall, the town court above."]},
+  {id: "stationer", name: "Stationer", group: "trade", ages: ["recovery"], at: [0, 0, 0, 0.1, 0.6], notes: ["Paper, ink and copied books for students and clerks."]}
+];
+const LMA_NEW_LOW_BUILDINGS = [
+  {id: "plague_doctor", name: "Plague doctor", group: "uncanny", ages: ["plague", "recovery"], at: [0, 0.05, 0.2, 0.4, 0.6], notes: ["A wandering doctor in a long coat sells vinegar sponges and charms; a few of his patients live."]},
+  {id: "flagellants", name: "Flagellants", group: "uncanny", ages: ["plague"], at: [0, 0.05, 0.1, 0.2, 0.3], notes: ["A band of penitents whip themselves through the streets to turn God's anger; the bishop wants them gone."]},
+  {id: "bell_that_rings_alone", name: "Bell that rings alone", group: "uncanny", ages: ["plague", "recovery"], at: [0.02, 0.05, 0.05, 0.05, 0.05], with: ["parish_church"], notes: ["The church bell tolls by itself before a death in the parish."]},
+  {id: "shunned_plague_pit", name: "Shunned plague pit", group: "uncanny", ages: ["plague", "recovery"], at: [0.05, 0.1, 0.1, 0.1, 0.1], notes: ["Cattle will not graze over the plague pit, and on still nights the grass moves."]},
+  {id: "lollard_preacher", name: "Lollard preacher", group: "uncanny", ages: ["plague", "recovery"], at: [0, 0.05, 0.1, 0.2, 0.3], notes: ["Preaches the Bible in English in a barn; the church says the preacher's books are sorcery, and half the books may be."]}
+];
+const LMA_BUILDINGS = [...HMA_BUILDINGS.filter((b) => !b.until).map((b) => (LMA_CHANGED[b.id] ? Object.assign({}, b, LMA_CHANGED[b.id]) : b)), ...LMA_NEW_BUILDINGS];
+
+// Where it sits: every High Middle Ages line, and new ones about plague, enclosure and the crowded years.
+const LMA_WHERE_NEW = {
+  river: [{ label: 'On a river', text: 'Hedged closes run down to the river where the open fields used to be.', ages: ['recovery'] },
+    { label: 'On a river', text: 'The river has moved away from the old wharves, and the {size} has followed the river down the valley.' }],
+  coast: [{ label: 'On the coast', text: 'The harbor mouth is guarded by two stone towers, with a chain slung between the towers at night.', ages: ['plague', 'recovery'], force: ['harbor'] },
+    { label: 'On the coast', text: 'Sand has buried the lower streets of the {size}, and the old quay stands in the dunes.' }],
+  crossroads: [{ label: 'At a crossroads', text: 'The old road through the {size} has sunk between high banks, worn down by centuries of carts.' },
+    { label: 'At a crossroads', text: 'The crossroads lie at the {size}\'s market cross, under a new timber market hall.', ages: ['recovery'], only: 'big' }],
+  hills: [{ label: 'In hill country', text: 'Empty crofts climb the hillside above the {size}, abandoned since the plague.', ages: ['plague', 'recovery'] },
+    { label: 'In hill country', text: 'Stone walls run across the high pastures, dividing the sheepwalks.', ages: ['recovery'] }],
+  forest: [{ label: 'At the forest edge', text: 'Old fields cut from the forest are going back to scrub and birch, unworked since the plague.', ages: ['plague', 'recovery'] },
+    { label: 'At the forest edge', text: 'The deer park pale runs along the forest edge for miles, beside the {size}.' }],
+  farmland: [{ label: 'In open farmland', text: 'The grassed-over earthworks of a lost village lie in the next field, the old lanes still showing.', ages: ['recovery'] },
+    { label: 'In open farmland', text: 'Thick new hedges cut the old open fields into green closes around the {size}.', ages: ['recovery'] },
+    { label: 'In open farmland', text: 'Every scrap of land around the {size} is ploughed, right up to the hilltops and the marsh edge.', ages: ['famine'] }]
+};
+const LMA_WHERE = {};
+for (const k of Object.keys(HMA_WHERE_V3)) LMA_WHERE[k] = [...HMA_WHERE_V3[k], ...(LMA_WHERE_NEW[k] || [])];
+
+const LMA_NAMES = Object.assign({}, HMA_NAMES, {
+  extras: { smalltown: ['Market ', 'Chipping ', 'Long ', 'Much '], small: ['Great ', 'Little ', 'Upper ', 'Nether ', 'Kings ', 'Abbots ', 'Bishops '] },
+  manorTags: ['Mandeville', 'Lucy', 'Mallet', 'Poges', 'Gifford', 'Basset', 'Beauchamp', 'Courtenay', 'Percy', 'Neville', 'Peverel', 'Hastings'],
+  lords: ['Sir John', 'Sir Thomas', 'Sir Henry', 'Sir Edmund', 'Sir Richard', 'Sir William', 'Sir Robert', 'Sir Ralph', 'Sir Humphrey', 'Sir Nicholas',
+    'Dame Margery', 'Dame Joan', 'Dame Alice', 'Lady Cecily', 'Lady Eleanor', 'Lady Elizabeth'],
+  yeomen: ['John Paston', 'Thomas Stonor', 'Richard Cely', 'William Bowyer', 'Robert Clerk', 'Henry Smyth', 'Agnes Bakere', 'Walter Thatcher', 'John Fuller', 'Margaret Webbe'],
+  saints: [...HMA_NAMES.saints, 'St George', 'St Anne', 'St Erasmus', 'Our Lady of Walsingham', 'St Thomas Becket', 'St Christopher'],
+  plagueSaints: ['St Roch', 'St Sebastian'],
+  inns: [...HMA_NAMES.inns, 'The George', 'The Crown', 'The Rose', 'The White Swan', 'The Bull', 'The Tabard', 'The Chequer', 'The Lion', 'The Bell and Dragon']
+});
+// plague saints only after the plague came
+function lmaNames(age) { return age === 'famine' ? LMA_NAMES : Object.assign({}, LMA_NAMES, { saints: [...LMA_NAMES.saints, ...LMA_NAMES.plagueSaints] }); }
+// the extra word or manor tag on a name: Chipping Norton, Little Ashby, Stoke Poges
+function lmaNameExtra(ctx, rnd, name, extra) {
+  const n = ctx.names;
+  if (ctx.sizeKey === 'smalltown' && extra < 0.2) return pick(rnd, n.extras.smalltown) + name;
+  if (ctx.sizeIndex <= 1 && extra < 0.1) return pick(rnd, n.extras.small) + name;
+  if (ctx.sizeIndex <= 1 && extra < 0.22) return name + ' ' + pick(rnd, n.manorTags);
+  return name;
+}
+
+function lmaPeople(ctx) {
+  if (ctx.sizeIndex >= 2) return [['Craftsfolk, their journeymen and apprentices', 35], ['Laborers, carters and servants', 25], ['Burgesses: freemen who hold a town plot', 12],
+    ['Merchants and master craftsmen', 10], ['The poor and beggars', 10], ['Clergy, monks and friars', 5], ['Gentry and their households', 3]];
+  if (ctx.age === 'famine') return HMA_PEOPLE.rural;
+  return [['Yeomen and husbandmen: free farmers on bigger holdings', 30], ['Copyholders: tenants who hold land by the manor roll', 25], ['Laborers and servants working for wages', 25],
+    ['Craftsfolk', 10], ['The lord\'s household and servants', 5], ['Clergy', 2], ['The poor', 3]];
+}
+// homes: as High Middle Ages, with new names after the plague and timber-framed town houses
+function lmaHomes(ctx) {
+  const out = hmaHomes(ctx);
+  for (const h of out) {
+    if (ctx.age !== 'famine' && h.id === 'farmhouses') Object.assign(h, { name: 'Yeomen\'s and husbandmen\'s farmhouses', note: 'Timber-framed farmhouses, some with a new chimney stack.' });
+    if (ctx.age !== 'famine' && h.id === 'cottages') Object.assign(h, { name: 'Laborers\' cottages', note: 'One-room cottages with a garden plot, rented for money.' });
+    if (h.id === 'burgage') h.note = 'Timber-framed houses on narrow plots, jettied over the street: shop in front, home above.';
+    if (ctx.age === 'recovery' && h.id === 'stone_houses') Object.assign(h, { name: 'Merchants\' brick and stone houses', note: 'Undercrofts for goods, the hall above, glass in the windows.' });
+  }
+  return out;
+}
+
 const STYLES = {
   hma: {
     label: 'High Middle Ages', years: 'c. 1000 to 1300',
@@ -1176,6 +1366,14 @@ const STYLES = {
     ages: EMA_AGES, sizes: EMA_SIZES, bigFrom: 'wic', locations: EMA_LOCATIONS, locationWeights: EMA_LOCATION_WEIGHTS, economies: EMA_ECONOMIES,
     lordships: EMA_LORDSHIPS, buildings: EMA_BUILDINGS, names: EMA_NAMES, whereV3: EMA_WHERE,
     details: { economy: EMA_ECONOMY_TEXT, lordship: EMA_LORDSHIP_TEXT }, peopleFor: emaPeople, homes: emaHomes, suffix: emaSuffix, household: 5
+  },
+  lma: {
+    since: 7, label: 'Late Middle Ages', years: 'c. 1300 to 1500',
+    text: 'The Great Famine, the Black Death and the long recovery: empty villages and sheep runs, cloth towns and wool churches, chantries, guilds and the first guns.',
+    ages: LMA_AGES, sizes: LMA_SIZES, locations: HMA_LOCATIONS, locationWeights: HMA_LOCATION_WEIGHTS, economies: LMA_ECONOMIES, lordships: LMA_LORDSHIPS,
+    buildings: LMA_BUILDINGS, names: LMA_NAMES, namesFor: lmaNames, nameExtra: lmaNameExtra, whereV3: LMA_WHERE,
+    details: { economy: LMA_ECONOMY_TEXT, lordship: LMA_LORDSHIP_TEXT }, peopleFor: lmaPeople, homes: lmaHomes,
+    household: 4, householdAge: { famine: 4.5 }
   }
 };
 
@@ -1234,9 +1432,24 @@ const EMA_LOW_BUILDINGS = [
   {id: "strangers_houses", name: "Strangers' houses", group: "uncanny", ages: ["conversion", "viking"], at: [0, 0, 0, 0.15, 0.1, 0.3], notes: ["A dwarf smith from the hills who works only at night.", "An elf trader who sells cloth that never wears out, and never comes twice."]}
 ];
 
+// The Low Fantasy theme in the Late Middle Ages: every High Middle Ages place and line, and some of the plague years.
+const LMA_LOW_BUILDINGS = [...LOW_BUILDINGS, ...LMA_NEW_LOW_BUILDINGS];
+const LMA_LOW_MAGIC = [...LOW_MAGIC,
+  'Magic is rare and feared; the church preaches against sorcery, and the cunning folk keep their heads down.',
+  'An alchemist in the {size} holds a royal license to seek the secret of gold, and the alchemist\'s furnaces burn all night.',
+  'Folk say the lord\'s family is cursed: every heir dies before thirty.',
+  { text: 'In the famine years a wise woman fed half the {size} from a basket that never emptied, or so the survivors say.', ages: ['famine'] },
+  { text: 'When the plague came, the priest saw a pale lady walk the lanes, and every house the lady passed lost a soul.', ages: ['plague', 'recovery'] },
+  { text: 'Charms against the pestilence hang on every door; one family that wore a saint\'s ring all lived.', ages: ['plague', 'recovery'] },
+  { text: 'The plague doctors are frauds, all but one, whose patients sometimes rise from their beds.', ages: ['plague', 'recovery'] },
+  { text: 'A dancing sickness swept through the {size} last summer; the dancers could not stop for days.', ages: ['plague'] },
+  { text: 'The new guns frighten folk more than any witch: a gunner who never misses is said to have sold his soul.', ages: ['recovery'] },
+  { text: 'A Lollard\'s English Bible sits hidden in a cottage, and the readers say the words glow in the dark.', ages: ['recovery'] }
+];
+
 const THEMES = {
   low: {
-    byStyle: { ema: { buildings: EMA_LOW_BUILDINGS, magic: EMA_LOW_MAGIC } },
+    byStyle: { ema: { buildings: EMA_LOW_BUILDINGS, magic: EMA_LOW_MAGIC }, lma: { buildings: LMA_LOW_BUILDINGS, magic: LMA_LOW_MAGIC } },
     label: 'Low Fantasy',
     text: 'The world is mostly as history had it. Magic is real but rare, feared and half-believed; most folk never see a true spell. ' +
       'Miracles happen now and then. Non-humans are rare and treated as strangers. Monsters live in the wild places, not on the roads.',
@@ -1298,6 +1511,7 @@ function toParams(opts = {}) {
 // How many of a building, from its `at` and `sv` rules.
 function count(b, ctx) {
   if (b.needs && !b.needs.some((t) => ctx.tags.has(t))) return 0;
+  if (b.needsAll && !b.needsAll.every((t) => ctx.tags.has(t))) return 0;
   if (b.not && b.not.some((t) => ctx.tags.has(t))) return 0;
   if (b.with && !b.with.some((id) => ctx.built[id])) return 0;
   if (b.unless && ctx.built[b.unless]) return 0;
@@ -1341,7 +1555,7 @@ function describe(b, n, ctx) {
     item.note = `${stone ? 'Stone walls' : 'A ditch, bank and timber palisade'} with ${between(rnd, gates[0], gates[1])} gates, shut at curfew.`;
   } else if (b.notesByAge) item.note = pick(rnd, b.notesByAge[ctx.age]);
   else if (b.notes) { // a note can be for Norse places only ({ text, norse: true })
-    const notes = b.notes.filter((x) => typeof x === 'string' || !x.norse || ctx.norse);
+    const notes = b.notes.filter((x) => typeof x === 'string' || ((!x.norse || ctx.norse) && (!x.ages || x.ages.includes(ctx.age)) && (!x.notWith || !x.notWith.includes(ctx.lordshipKey))));
     const x = pick(rnd, notes);
     item.note = typeof x === 'string' ? x : x.text;
   }
@@ -1359,8 +1573,8 @@ function describe(b, n, ctx) {
   return item;
 }
 
-function homes(ctx) {
-  if (ctx.style.homes) return ctx.style.homes(ctx);
+function homes(ctx) { return ctx.style.homes ? ctx.style.homes(ctx) : hmaHomes(ctx); }
+function hmaHomes(ctx) {
   const rnd = ctx.stream('homes', 'homes');
   const h = ctx.households;
   if (ctx.sizeIndex <= 1) {
@@ -1405,7 +1619,8 @@ function townName(ctx) {
   if (prefix.toLowerCase().endsWith(suffix[0])) prefix = prefix.slice(0, -1); // Ashham -> Asham
   let name = prefix + suffix;
   const extra = rnd();
-  if (ctx.sizeKey === 'smalltown' && extra < 0.15) name = 'Market ' + name;
+  if (ctx.style.nameExtra) name = ctx.style.nameExtra(ctx, rnd, name, extra);
+  else if (ctx.sizeKey === 'smalltown' && extra < 0.15) name = 'Market ' + name;
   else if (ctx.sizeIndex <= 1 && extra < 0.1) name = pick(rnd, ['Great ', 'Little ', 'Upper ', 'Nether ']) + name;
   return name;
 }
@@ -1453,8 +1668,9 @@ function build(opts = {}) {
 
   // population: anywhere in the size's range, leaning to the small end, as real towns did
   const pr = stream(p.seed, 'population');
-  const population = Math.round(size.pop[0] + (size.pop[1] - size.pop[0]) * Math.pow(pr(), 1.6));
-  const households = Math.max(3, Math.round(population / style.household));
+  const popRange = size.popAge && age ? size.popAge[age] : size.pop; // Late Middle Ages: smaller after the plague
+  const population = Math.round(popRange[0] + (popRange[1] - popRange[0]) * Math.pow(pr(), 1.6));
+  const households = Math.max(3, Math.round(population / ((style.householdAge && style.householdAge[age]) || style.household)));
 
   // where it sits
   const part = (key, name) => (p.rerolls[name] ? key + '~' + p.rerolls[name] : key);
@@ -1528,7 +1744,7 @@ function build(opts = {}) {
   const ctx = {
     v: p.v, seed: p.seed, style, age, norse, sizeWord, sizeKey, sizeIndex, sizeOrder, population, households, locationKey, nameLocationKey, tags,
     unique, uniqueLines: !!uniqueLines, economyTags: economy.tags, locationTags: location.tags,
-    names: style.names, built: {}, force: new Set(whereDetail.force || []), ban: new Set(whereDetail.ban || []), stream: (key, name) => stream(p.seed, part(key, name))
+    names: style.namesFor ? style.namesFor(age) : style.names, built: {}, force: new Set(whereDetail.force || []), ban: new Set(whereDetail.ban || []), stream: (key, name) => stream(p.seed, part(key, name))
   };
   const used = {};
   ctx.takeName = (kind, list) => { // a fresh name each time, until the list runs out
@@ -1542,17 +1758,20 @@ function build(opts = {}) {
     return l.sizes.includes(sizeKey) && inAge(l) && (!style.ages || l.norse === undefined || l.norse === norse); });
   const lordshipKey = weighted(hr, lordships.map((k) => [k, style.lordships[k].weight]));
   const lordship = style.lordships[lordshipKey];
+  ctx.lordshipKey = lordshipKey;
   if (!uniqueLines && lordship.force && (!lordship.forceFrom || sizeIndex >= sizeOrder.indexOf(lordship.forceFrom))) for (const id of lordship.force) ctx.force.add(id);
   const name = townName(ctx);
-  const lordGiven = pick(hr, norse && style.names.norseLords ? style.names.norseLords : style.names.lords);
+  const lordGiven = pick(hr, lordship.names ? ctx.names[lordship.names] : norse && style.names.norseLords ? style.names.norseLords : style.names.lords);
   const lord = lordGiven + ' of ' + name;
   ctx.lordName = lordGiven;
-  const lordSaint = ctx.takeName('saint', style.names.saints);
-  const lordshipLine = detail('lordship', style.details && style.details.lordship[lordshipKey]) || lordship.text;
+  const lordSaint = ctx.takeName('saint', ctx.names.saints);
+  let lordshipLine = detail('lordship', style.details && style.details.lordship[lordshipKey]) || lordship.text;
+  if (typeof lordshipLine !== 'string') lordshipLine = lordshipLine.text; // lines with ages are { text, ages }
   let lordshipText = uniqueLines ? sizeWord(uniqueLines.lordship.text) : lordshipLine.replace('{lord}', lord).replace('{saint}', lordSaint);
   if (lordshipText.includes('{size}')) lordshipText = sizeWord(lordshipText);
   const lordshipLabel = uniqueLines ? uniqueLines.lordship.label : lordship.label;
   let economyText = uniqueLines ? sizeWord(uniqueLines.economy) : detail('economy', style.details && style.details.economy[economyKey]) || economy.text;
+  if (typeof economyText !== 'string') economyText = economyText.text;
   if (economyText.includes('{size}')) economyText = sizeWord(economyText);
   let magic = uniqueLines ? sizeWord(uniqueLines.magic) : detail('magic', theme.magic) || theme.text;
   if (typeof magic !== 'string') magic = magic.text; // lines with ages are { text, ages }

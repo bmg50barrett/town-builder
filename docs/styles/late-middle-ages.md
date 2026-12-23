@@ -1,6 +1,6 @@
 # Style brief: Late Middle Ages
 
-**Status:** DRAFT (2026-12-23), with Nick's answers to the open questions (2026-12-23). Nothing from this brief is in the generator yet; table drafts go to review sheets first.
+**Status:** approved by Nick 2026-12-23, with the review sheets (town/lma-*-drafts.csv). Live in the generator as the `lma` style from version 7.
 
 ## Span and setting
 

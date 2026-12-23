@@ -244,7 +244,7 @@ function fillSelects() {
 // Age is one more chip group, shown only for styles that have ages (Early Middle Ages).
 const GROUPS = { age: 'ages', size: 'sizes', economy: 'economies', location: 'locations' };
 const SHORT = { river: 'River', coast: 'Coast', crossroads: 'Crossroads', hills: 'Hills', forest: 'Forest', farmland: 'Farmland', fens: 'Fens' };
-const AGE_SHORT = { settlement: 'Settlement', conversion: 'Conversion', viking: 'Viking and burh' };
+const AGE_SHORT = { settlement: 'Settlement', conversion: 'Conversion', viking: 'Viking and burh', famine: 'Famine', plague: 'Plague', recovery: 'Recovery' };
 const shown = g => !!Town.STYLES[$('style').value][GROUPS[g]];
 function fillChips() { // the chips belong to the style
   const S = Town.STYLES[$('style').value];
@@ -291,7 +291,7 @@ function tips() {
   if (s.ages) $('ageTip').innerHTML = 'Turn on the ages the place may come from. With several on, the seed picks one. The age decides which sizes, buildings, lords and lines can appear. ' +
     Object.values(s.ages).map(a => `<b>${esc(a.label)}</b> (${esc(a.years)}): ${esc(a.text)}`).join(' ');
   $('sizeTip').innerHTML = 'Turn on the sizes the place may be. With several on, the seed picks one, small places more often than big ones, as in the real world. ' +
-    Object.values(s.sizes).map(z => `<b>${esc(z.label)}:</b> ${fmt(z.pop[0])} to ${fmt(z.pop[1])} people${z.ages ? ` (${z.ages.length === 3 ? 'any age' : z.ages.map(a => AGE_SHORT[a]).join(', ') + ' only'})` : ''}.`).join(' ');
+    Object.values(s.sizes).map(z => `<b>${esc(z.label)}:</b> ${z.popAge ? `${fmt(z.popAge.famine[0])} to ${fmt(z.popAge.famine[1])} people before the plague, ${fmt(z.popAge.plague[0])} to ${fmt(z.popAge.plague[1])} after.` : `${fmt(z.pop[0])} to ${fmt(z.pop[1])} people`}${z.popAge ? '' : z.ages ? ` (${z.ages.length === 3 ? 'any age' : z.ages.map(a => AGE_SHORT[a]).join(', ') + ' only'})` : ''}${z.popAge ? '' : '.'}`).join(' ');
   $('economyTip').innerHTML = 'What the place may live on. With several on, the seed picks one that fits where it sits. ' +
     'If none of the ones on fits any location that is on, the place is a <b>unique</b> one, such as a fishing village high in the mountains.';
   $('locationTip').innerHTML = 'Where the place may sit. With several on, the seed picks one, preferring places that fit the economies that are on. ' +
