@@ -1,6 +1,6 @@
 # Style brief: Late Middle Ages
 
-**Status:** DRAFT for Nick's review (2026-12-23). Nothing from this brief is in the generator yet. See "Open questions" at the end.
+**Status:** DRAFT (2026-12-23), with Nick's answers to the open questions (2026-12-23). Nothing from this brief is in the generator yet; table drafts go to review sheets first.
 
 ## Span and setting
 
@@ -8,7 +8,7 @@ c. 1300 to 1500: from the crowded, hungry England of the Great Famine, through t
 
 A world knocked over and set up again. In 1348 to 1349 the Black Death kills perhaps four or five people in every ten, and the plague comes back every decade or so after. Land is suddenly cheap and labor dear: wages rise, villeins walk off to other manors, and by 1400 serfdom has all but ended. Some villages shrink to a few farms, and some are emptied altogether for sheep. The survivors are richer: yeomen build timber-framed houses with chimneys, guilds and fraternities pay for great rebuilt parish churches, chantry chapels and almshouses, and cloth towns grow fat on weaving. Castles age as guns arrive; towns cut gunports into their walls. Wars abroad (the Hundred Years War) and at home (the Wars of the Roses) pass armies through the countryside.
 
-**Proposal:** split the span into three ages, like the Early Middle Ages chips:
+**Decided (Nick, 2026-12-23):** three ages, as chips like Early Middle Ages (several on = one at random):
 
 | Age | Years | What sets it apart |
 |---|---|---|
@@ -110,7 +110,7 @@ As High Middle Ages, plus: clothiers (who put out work to spinners and weavers),
 
 ## Era words
 
-**Spelling only:** gaol, plough, armourer or armorer (pick one with Nick).
+**Spelling only:** the same as High Middle Ages (Nick, 2026-12-23): American spelling (harbor, armorer, laborer, color), with the old forms High Middle Ages already uses (gaol, plough).
 
 **Era terms:** yeoman, husbandman, copyhold, copyholder, enclosure, sheepwalk, justice of the peace, constable, clothier, staple, chantry, fraternity, almshouse, rood screen, Doom painting, mystery play, Lollard, gunport, gunner, plague pit, deserted village, gentry, esquire, livery (a lord's badge), retainer.
 
@@ -133,13 +133,14 @@ The plague gives the theme a dark edge: plague doctors and charlatans, flagellan
 
 A new style `lma` with its own tables: `LMA_AGES`, `LMA_SIZES` (population by age), `LMA_LOCATIONS` (the six High Middle Ages locations; fens optional), `LMA_ECONOMIES`, `LMA_LORDSHIPS`, `LMA_BUILDINGS`, `LMA_NAMES`, `LMA_PEOPLE`, each entry tagged with ages. Much can start from the High Middle Ages tables, with era edits, the same way the Early Middle Ages Where lines did. Where lines: share `HMA_WHERE_V3` almost whole (stone bridges and harbor walls are fine now), plus some new ones for enclosed and deserted land. Added as a new generator version so every older code builds the same.
 
-## Open questions
+## Decisions
 
-1. **Ages:** split the span into Famine (1300 to 1348), Plague (1348 to 1400) and Recovery (1400 to 1500) ages as chips, like Early Middle Ages? Recommended: yes.
-2. **Gunpowder:** include guns (town guns, gunports, a gunner, gunpowder makers, handguns in the 1400s), as history had them? Recommended: yes, rare and mostly in big towns.
-3. **Plague in the towns:** should post-plague towns show the plague (empty holdings, plague pits, a deserted-village size or a "shrunken" mark), or keep it to texts? Recommended: a few buildings and lines, plus a chance that a village is "shrunken" with ruined crofts.
-4. **Region:** England with Flemish and Hanse touches, or a wider Western Europe (Italian city-states, Burgundy)?
-5. **Spelling:** armorer or armourer, harbor or harbour? High Middle Ages uses American spelling (armorer, harbor); keep that?
+Nick, 2026-12-23:
+1. **Ages:** yes, Famine (1300 to 1348), Plague (1348 to 1400) and Recovery (1400 to 1500), as chips.
+2. **Gunpowder:** yes, but rare: town guns, gunports and gunners mostly in big towns; handguns only in the Recovery age.
+3. **Plague in the towns:** a few buildings and lines (plague pits, ruined crofts, empty holdings), not a separate size.
+4. **Region:** England, with Flemish and Hanse touches.
+5. **Spelling:** American, as in High Middle Ages.
 
 ## Sources
 
